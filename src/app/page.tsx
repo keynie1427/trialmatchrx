@@ -73,18 +73,18 @@ export default function HomePage() {
       <main className="flex-1">
         {/* Hero: deep teal, so the white search box is the clearest thing on the page */}
         <section className="bg-primary-950 text-white">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-14">
-            <div className="grid lg:grid-cols-[1fr_1.05fr] gap-8 lg:gap-14 items-center">
-              <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
-                <p className="text-sm font-medium text-primary-300 mb-3">{t('hero.badge')}</p>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-10 lg:py-12">
+            <div className="grid md:grid-cols-[1fr_1.15fr] lg:grid-cols-[1fr_1.05fr] gap-5 md:gap-8 lg:gap-14 items-start">
+              <motion.div className="md:pt-6" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
+                <p className="hidden md:block text-sm font-medium text-primary-300 mb-3">{t('hero.badge')}</p>
 
-                <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold leading-[1.05] mb-4">
+                <h1 className="font-display text-3xl sm:text-4xl lg:text-6xl font-bold leading-[1.05] mb-3">
                   {t('hero.title1')} <span className="text-primary-300">{t('hero.title2')}</span>
                 </h1>
 
-                <p className="text-lg text-primary-50/90 max-w-lg">{t('hero.subtitle')}</p>
+                <p className="lg:text-lg text-primary-50/90 max-w-lg">{t('hero.subtitle')}</p>
 
-                <ul className="mt-6 space-y-2 text-primary-50/90">
+                <ul className="hidden md:block mt-6 space-y-2 text-primary-50/90">
                   <li className="flex items-center gap-2.5">
                     <CheckCircle2 className="w-5 h-5 text-primary-300 flex-shrink-0" />
                     {t('hero.free')}
@@ -114,7 +114,7 @@ export default function HomePage() {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5, delay: 0.1 }}
-                className="card p-5 sm:p-7 shadow-2xl text-surface-900 dark:text-surface-50"
+                className="card p-5 lg:p-7 shadow-2xl text-surface-900 dark:text-surface-50"
               >
                 <h2 className="font-display text-xl font-semibold mb-4">{t('hero.startSearch')}</h2>
                 <SearchForm compact />
