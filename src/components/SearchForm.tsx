@@ -382,7 +382,7 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
             )}
 
             {/* Location — always visible (was hidden under Advanced) */}
-            <div className="grid grid-cols-[2fr_3fr] gap-4">
+            <div className="grid grid-cols-[3fr_5fr] gap-x-3 gap-y-4">
               <div>
                 <label htmlFor="search-zip" className="flex items-center gap-2 text-sm font-medium mb-2">
                   <MapPin className="w-4 h-4 text-primary-700 dark:text-primary-400" />
@@ -411,7 +411,7 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
                   value={distance}
                   onChange={(e) => setDistance(Number(e.target.value))}
                   className="select"
-                  disabled={!zip}
+                  aria-describedby={zip ? undefined : 'search-distance-hint'}
                 >
                   {[25, 50, 100, 250, 500].map((m) => (
                     <option key={m} value={m}>{t('form.within')} {m} {t('form.miles')}</option>
@@ -419,6 +419,11 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
                   <option value={0}>{t('form.anyDistance')}</option>
                 </select>
               </div>
+              {!zip && (
+                <p id="search-distance-hint" className="col-span-2 -mt-2 text-sm text-surface-600 dark:text-surface-300">
+                  {t('form.distanceHint')}
+                </p>
+              )}
             </div>
 
             {/* Biomarkers */}
