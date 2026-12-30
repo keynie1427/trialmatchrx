@@ -3,14 +3,18 @@
 // Trial definitions, types, and status config for the Trial Matcher.
 // Patient data is loaded live from /api/trial-matcher/patients (FHIR R4 bundles).
 //
-// 9 trials across 6 tumor types and 7 biomarker spaces:
-//   KRAS+    → ERAS-0015
-//   EGFR+    → MARIPOSA-2, ZENITH20
-//   BRAF+    → BREAKWATER (CRC), MASTERKEY-265 (Melanoma)
-//   MSI-H    → KEYNOTE-158 (pan-tumor)
-//   ER+/HER2-→ MONARCH-3 (Breast)
-//   HER2+    → DESTINY-Breast06
-//   Chemo-based → PRODIGE-48 (Pancreatic)
+// Every NCT ID, sponsor and status below was checked against the
+// ClinicalTrials.gov API on 2026-12-30. Only ERAS-0015 was recruiting; the rest
+// are closed to enrollment and stay for demonstration. Check again before
+// adding or editing one: a wrong NCT ID sends a coordinator to the wrong study.
+//
+//   KRAS+          → ERAS-0015
+//   EGFR+          → MARIPOSA-2, ZENITH20 (exon 20)
+//   BRAF V600E     → BREAKWATER (colorectal)
+//   Melanoma       → MASTERKEY-265
+//   MSI-H          → KEYNOTE-158 (pan-tumor)
+//   HR+/HER2-      → MONARCH 3 (breast)
+//   HR+/HER2-low   → DESTINY-Breast06 (breast)
 
 export type MatchStatus = 'LIKELY_ELIGIBLE' | 'REVIEW_REQUIRED' | 'EXCLUDED';
 export type CriterionType = 'include' | 'exclude_warn';
@@ -69,7 +73,7 @@ export interface TrialDefinition {
   route: string;
   indication: string;
   drug: string;
-  status: 'Recruiting' | 'Active' | 'Completed';
+  status: 'Recruiting' | 'Active' | 'Completed' | 'Terminated';
   biomarker: string;
   color: string;
   colorLight: string;
@@ -87,20 +91,20 @@ export const TRIALS: Record<string, TrialDefinition> = {
     status: 'Recruiting', biomarker: 'KRAS+',
     color: '#0F6E56', colorLight: '#E1F5EE', colorDark: '#085041',
   },
-  NCT04093167: {
-    nctId: 'NCT04093167', name: 'MARIPOSA-2', shortName: 'MARIPOSA-2',
+  NCT04988295: {
+    nctId: 'NCT04988295', name: 'MARIPOSA-2', shortName: 'MARIPOSA-2',
     sponsor: 'Janssen / Johnson & Johnson', phase: 'Phase 3', route: 'IV + Oral',
     indication: 'EGFR-mutant NSCLC (post-osimertinib)',
     drug: 'Amivantamab + lazertinib + chemotherapy',
     status: 'Active', biomarker: 'EGFR+',
     color: '#185FA5', colorLight: '#E6F1FB', colorDark: '#0C447C',
   },
-  NCT04657003: {
-    nctId: 'NCT04657003', name: 'BREAKWATER', shortName: 'BREAKWATER',
+  NCT04607421: {
+    nctId: 'NCT04607421', name: 'BREAKWATER', shortName: 'BREAKWATER',
     sponsor: 'Pfizer', phase: 'Phase 3', route: 'Oral + IV',
-    indication: 'BRAF V600E Metastatic Colorectal Cancer',
-    drug: 'Encorafenib + cetuximab ± mFOLFOX6',
-    status: 'Recruiting', biomarker: 'BRAF+ CRC',
+    indication: 'Previously untreated BRAF V600E Metastatic Colorectal Cancer',
+    drug: 'Encorafenib + cetuximab ± chemotherapy',
+    status: 'Active', biomarker: 'BRAF+ CRC',
     color: '#854F0B', colorLight: '#FAEEDA', colorDark: '#633806',
   },
   NCT02628067: {
@@ -111,8 +115,8 @@ export const TRIALS: Record<string, TrialDefinition> = {
     status: 'Active', biomarker: 'MSI-H',
     color: '#7C3AED', colorLight: '#EDE9FE', colorDark: '#5B21B6',
   },
-  NCT02422615: {
-    nctId: 'NCT02422615', name: 'MONARCH-3', shortName: 'MONARCH-3',
+  NCT02246621: {
+    nctId: 'NCT02246621', name: 'MONARCH 3', shortName: 'MONARCH 3',
     sponsor: 'Eli Lilly', phase: 'Phase 3', route: 'Oral',
     indication: 'HR+/HER2- Metastatic Breast Cancer',
     drug: 'Abemaciclib + anastrozole or letrozole',
@@ -122,36 +126,40 @@ export const TRIALS: Record<string, TrialDefinition> = {
   NCT04494425: {
     nctId: 'NCT04494425', name: 'DESTINY-Breast06', shortName: 'DB-06',
     sponsor: 'AstraZeneca / Daiichi Sankyo', phase: 'Phase 3', route: 'IV',
-    indication: 'HER2-positive Metastatic Breast Cancer',
+    indication: 'HR+, HER2-low Metastatic Breast Cancer (after endocrine therapy)',
     drug: 'Trastuzumab deruxtecan (T-DXd)',
-    status: 'Recruiting', biomarker: 'HER2+',
+    status: 'Active', biomarker: 'HR+/HER2-low',
     color: '#D97706', colorLight: '#FEF3C7', colorDark: '#B45309',
   },
   NCT02263508: {
     nctId: 'NCT02263508', name: 'MASTERKEY-265', shortName: 'MK-265',
     sponsor: 'Amgen / Merck', phase: 'Phase 3', route: 'IV + Intralesional',
-    indication: 'BRAF V600-mutant Unresectable Melanoma',
+    indication: 'Unresectable Melanoma',
     drug: 'Talimogene laherparepvec + pembrolizumab',
-    status: 'Active', biomarker: 'BRAF+ Mel.',
+    status: 'Terminated', biomarker: 'Melanoma',
     color: '#92400E', colorLight: '#FDE68A', colorDark: '#78350F',
   },
   NCT03318939: {
     nctId: 'NCT03318939', name: 'ZENITH20', shortName: 'ZENITH20',
-    sponsor: 'Janssen', phase: 'Phase 2', route: 'IV',
-    indication: 'EGFR Exon 20 Insertion NSCLC',
-    drug: 'Amivantamab (JNJ-61186372)',
-    status: 'Active', biomarker: 'EGFR ex20',
+    sponsor: 'Spectrum Pharmaceuticals', phase: 'Phase 2', route: 'Oral',
+    indication: 'EGFR or HER2 Exon 20 Insertion NSCLC',
+    drug: 'Poziotinib',
+    status: 'Terminated', biomarker: 'EGFR ex20',
     color: '#0E7490', colorLight: '#CFFAFE', colorDark: '#0C4A6E',
   },
-  NCT03539536: {
-    nctId: 'NCT03539536', name: 'PRODIGE-48', shortName: 'PRODIGE-48',
-    sponsor: 'UNICANCER', phase: 'Phase 2/3', route: 'IV + Oral',
-    indication: 'Metastatic Pancreatic Adenocarcinoma',
-    drug: 'mFOLFIRINOX maintenance ± olaparib',
-    status: 'Recruiting', biomarker: 'Prior chemo',
-    color: '#065F46', colorLight: '#D1FAE5', colorDark: '#064E3B',
-  },
 };
+
+// Earlier versions stored these trials under the wrong NCT ID. Sponsor accounts
+// saved before the correction still point at the old one, so translate on read.
+const CORRECTED_TRIAL_IDS: Record<string, string> = {
+  NCT04093167: 'NCT04988295', // MARIPOSA-2
+  NCT04657003: 'NCT04607421', // BREAKWATER
+  NCT02422615: 'NCT02246621', // MONARCH 3
+};
+
+export function currentTrialId(id: string): string {
+  return CORRECTED_TRIAL_IDS[id] ?? id;
+}
 
 // ─── Status Config ────────────────────────────────────────────────────────────
 

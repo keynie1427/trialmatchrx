@@ -66,15 +66,15 @@ export default function IRBLogExport({
     {
       id: 'irb-pdf',
       icon: <FileText className="w-3.5 h-3.5 text-purple-500" />,
-      label: 'IRB screening log',
-      sub: 'All patients · PDF · Regulatory',
+      label: 'Screening log (sample)',
+      sub: 'Synthetic patients · PDF',
       onClick: () => { setOpen(false); generateIRBLogPDF(trial, patients); },
     },
     {
       id: 'irb-excel',
       icon: <Table2 className="w-3.5 h-3.5 text-emerald-500" />,
-      label: 'IRB screening log',
-      sub: 'All patients · Excel (.xlsx)',
+      label: 'Screening log (sample)',
+      sub: 'Synthetic patients · Excel (.xlsx)',
       onClick: handleExcel,
     },
     ...(selectedPatient ? [{
@@ -127,8 +127,8 @@ export default function IRBLogExport({
           </div>
           <div className="px-4 py-2 border-t border-surface-100 dark:border-surface-800">
             <p className="text-[9px] text-surface-400 leading-relaxed">
-              IRB logs include all screened patients with per-criterion audit trail.<br />
-              Reference: 21 CFR Part 11 · ICH E6(R2) GCP
+              Exports use synthetic demo patients.<br />
+              Not for IRB or sponsor submission.
             </p>
           </div>
         </div>

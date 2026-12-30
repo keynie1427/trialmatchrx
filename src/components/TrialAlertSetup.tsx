@@ -5,18 +5,6 @@ import { useAuth } from '@/hooks';
 import { auth } from '@/lib/firebase';
 import { analytics_events } from '@/lib/analytics';
 
-// Find your handleCreateAlert or similar function:
-const handleCreateAlert = async () => {
-  // Your existing alert creation logic...
-  await addDoc(collection(db, 'trial_alerts'), alertData);
-
-  // Track the alert creation
-  analytics_events.alertCreated({
-    cancerType: cancerType || undefined,
-    keywords: keywords || undefined
-  });
-};
-
 interface AlertPreferences {
   enabled: boolean;
   frequency: 'daily' | 'weekly' | 'biweekly';
@@ -115,7 +103,7 @@ export default function TrialAlertSetup({ compact = false }: TrialAlertSetupProp
       const token = await auth.currentUser?.getIdToken();
       if (!token) return;
 
-      await fetch('/api/alerts/preferences', {
+      const response = await fetch('/api/alerts/preferences', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -123,7 +111,9 @@ export default function TrialAlertSetup({ compact = false }: TrialAlertSetupProp
         },
         body: JSON.stringify({ ...preferences, enabled: newEnabled }),
       });
+      if (!response.ok) throw new Error('Failed to save');
 
+      if (newEnabled) analytics_events.alertCreated({});
       setMessage({ type: 'success', text: newEnabled ? 'Alerts enabled!' : 'Alerts disabled' });
     } catch (error) {
       setPreferences(prev => ({ ...prev, enabled: !newEnabled }));

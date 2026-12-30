@@ -41,8 +41,9 @@ if (typeof window !== 'undefined') {
   window.addEventListener('cookie-consent-accepted', () => initFirebaseAnalytics());
 }
 
-// Keys that can carry free text typed by the user (possible health details)
-const BLOCKED_KEYS = new Set(['aiQuery', 'query', 'q', 'message', 'email', 'name', 'keywords', 'comment', 'notes']);
+// Free text typed by the user, plus the health details themselves. The Privacy
+// Policy promises these are never recorded, so send has/doesn't-have flags instead.
+const BLOCKED_KEYS = new Set(['cancerType', 'stage', 'sex', 'age', 'zip', 'biomarkers', 'aiQuery', 'query', 'q', 'message', 'email', 'name', 'keywords', 'comment', 'notes']);
 
 function sanitize(params?: Record<string, any>): Record<string, string | number | boolean> | undefined {
   if (!params) return undefined;
@@ -90,14 +91,14 @@ export const analytics_events = {
   // Search
   trialSearch: (params: {
     searchType?: string;
-    cancerType?: string;
-    stage?: string;
+    hasCancerType?: boolean;
+    hasStage?: boolean;
     biomarkerCount?: number;
     phaseCount?: number;
     hasPriorTreatment?: boolean;
     hasLocation?: boolean;
     hasAge?: boolean;
-    sex?: string;
+    hasSex?: boolean;
     distance?: number;
     aiQuery?: string; // dropped by sanitize()
     queryLength?: number;

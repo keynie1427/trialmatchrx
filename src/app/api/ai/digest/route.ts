@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+// Called only by /api/alerts/send, never by a browser.
 export async function POST(request: NextRequest) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
   try {
     const { trials, patientProfile, digestType = 'weekly' } = await request.json();
 
@@ -55,8 +60,8 @@ const SYSTEM_PROMPT = `You are a clinical trial digest specialist. Summarize new
 
 RULES:
 1. Write at an 8th-grade reading level
-2. Be warm and supportive
-3. Highlight the most promising trials first
+2. Be warm and supportive. Never say or imply that the reader qualifies
+3. Never call a trial promising, a breakthrough or better than another. Describe what it studies
 4. Explain WHY each trial might be relevant
 5. Keep summaries concise but informative
 
@@ -64,13 +69,13 @@ Respond with valid JSON only:
 {
   "subject": "Email subject line",
   "preheader": "Email preheader text",
-  "greeting": "Personalized greeting",
+  "greeting": "Warm greeting that does not use a name",
   "summary": "2-3 sentence overview",
   "highlights": [
     {
       "nctId": "NCT12345678",
       "title": "Brief trial title",
-      "oneLiner": "One sentence why this trial is exciting",
+      "oneLiner": "One plain sentence on what this trial is testing",
       "relevance": "Why this matches the patient",
       "phase": "Phase 2",
       "status": "Recruiting",

@@ -20,6 +20,8 @@
 //   { "crons": [{ "path": "/api/trial-matcher/rescreen", "schedule": "0 8 * * 1" }] }
 //   (runs every Monday at 8am UTC)
 
+import { TRIALS } from '@/lib/trialMatcherData';
+import { internalHeaders } from '@/lib/matcherAccess';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminApp, getAdminDb, getAdminAuth } from '@/lib/firebaseAdmin';
 import { Timestamp } from 'firebase-admin/firestore';
@@ -85,7 +87,7 @@ async function sendRescreenEmail(
         ${changes.length} patient${changes.length !== 1 ? 's have' : ' has'} new trial eligibility
       </p>
       <p style="font-size:13px;color:#6b7280;margin-bottom:20px;">
-        The following patients changed eligibility status during the latest EMR re-screening on ${date}.
+        The following patients changed eligibility status during the latest re-screening of the demo (synthetic) patient list on ${date}.
         Review them in the Trial Matcher dashboard.
       </p>
       <table style="width:100%;border-collapse:collapse;font-size:12px;">
@@ -152,7 +154,7 @@ export async function POST(req: NextRequest) {
       assertSecondFactor(decoded); // Trial Matcher requires two-step verification
       const db = getAdminDb();
       const doc = await db.collection('trial_matcher_users').doc(decoded.email!).get();
-      if (!doc.exists || doc.data()?.role !== 'admin') {
+      if (!doc.exists || doc.data()?.role !== 'admin' || doc.data()?.active === false) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
       }
     } catch {
@@ -169,9 +171,9 @@ export async function POST(req: NextRequest) {
 
     // 1. Fetch current patient eligibility from FHIR pipeline
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://mytrialmatchrx.com';
-    const patientsRes = await fetch(`${baseUrl}/api/trial-matcher/patients`);
+    const patientsRes = await fetch(`${baseUrl}/api/trial-matcher/patients`, { headers: internalHeaders(), cache: 'no-store' });
     if (!patientsRes.ok) throw new Error('Failed to fetch patient data');
-    const { patients } = await patientsRes.json();
+    const { patients, firestoreTrials } = await patientsRes.json();
 
     if (!patients?.length) {
       return NextResponse.json({ success: true, message: 'No patients to process', changes: 0 });
@@ -184,13 +186,14 @@ export async function POST(req: NextRequest) {
 
     // 3. Find changes
     const changes: EligibilityChange[] = [];
-    const TRIAL_NAMES: Record<string, string> = {
-      NCT06983743: 'ERAS-0015',   NCT04093167: 'MARIPOSA-2',
-      NCT04657003: 'BREAKWATER',  NCT02628067: 'KEYNOTE-158',
-      NCT02422615: 'MONARCH-3',   NCT04494425: 'DESTINY-Breast06',
-      NCT02263508: 'MASTERKEY-265', NCT03318939: 'ZENITH20',
-      NCT03539536: 'PRODIGE-48',
-    };
+    const TRIAL_NAMES: Record<string, string> = Object.fromEntries(
+      Object.values(TRIALS).map((t) => [t.nctId, t.shortName])
+    );
+    // Only alert about trials a patient could still join.
+    const openTrials = new Set<string>([
+      ...Object.values(TRIALS).filter((t) => t.status === 'Recruiting').map((t) => t.nctId),
+      ...(firestoreTrials || []).filter((t: any) => t.status === 'Recruiting').map((t: any) => t.nctId),
+    ]);
 
     // Track which patients need snapshot updates
     const snapshotUpdates: Array<{ patientId: string; data: Partial<PatientSnapshot> }> = [];
@@ -210,7 +213,7 @@ export async function POST(req: NextRequest) {
           (prevStatus === 'EXCLUDED' && newStatus !== 'EXCLUDED') ||
           (prevStatus === 'REVIEW_REQUIRED' && newStatus === 'LIKELY_ELIGIBLE');
 
-        if (improved) {
+        if (improved && openTrials.has(trialId)) {
           changes.push({
             patientId: patient.patientId,
             cancerType: patient.cancerType,

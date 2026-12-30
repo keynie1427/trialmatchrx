@@ -31,7 +31,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { checkTrialMatcherAccess, type TrialMatcherUser } from '@/lib/trialMatcherAuth';
-import { TRIALS, STATUS_CONFIG, type TrialMatcherPatient, type MatchStatus } from '@/lib/trialMatcherData';
+import { auth } from '@/lib/firebase';
+import { TRIALS, STATUS_CONFIG, currentTrialId, type TrialMatcherPatient, type MatchStatus } from '@/lib/trialMatcherData';
 import { generateTrialReport } from '@/lib/trialMatcherPdf';
 import { requireSecondFactor } from '@/lib/mfa';
 
@@ -148,7 +149,8 @@ export default function SponsorPortalPage() {
   const fetchPatients = useCallback(async () => {
     setDataLoading(true);
     try {
-      const res = await fetch('/api/trial-matcher/patients');
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch('/api/trial-matcher/patients', { headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok) throw new Error('Failed to fetch');
       const data = await res.json();
       setPatients(data.patients || []);
@@ -165,7 +167,7 @@ export default function SponsorPortalPage() {
 
   // ── De-identified patient list for this sponsor's trial ───────────────────
 
-  const trialId = sponsorUser?.assignedTrialId || '';
+  const trialId = currentTrialId(sponsorUser?.assignedTrialId || '');
   const trial   = TRIALS[trialId];
 
   const sponsorPatients = useMemo((): SponsorPatient[] => {
@@ -285,7 +287,7 @@ export default function SponsorPortalPage() {
                     {trial.name}
                   </span>
                   <span className="text-xs px-2.5 py-1 rounded-full bg-surface-100 dark:bg-surface-800 text-surface-600 font-medium">{trial.phase}</span>
-                  <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 font-semibold">{trial.status}</span>
+                  <span className="text-xs px-2.5 py-1 rounded-full bg-surface-100 dark:bg-surface-800 text-surface-700 dark:text-surface-300 font-semibold">{trial.status === 'Recruiting' ? 'Recruiting' : 'Closed to enrollment'}</span>
                 </div>
                 <p className="text-sm text-surface-600 dark:text-surface-400 mb-1">{trial.indication}</p>
                 <p className="text-xs text-surface-400"><strong>Drug:</strong> {trial.drug} &nbsp;·&nbsp; <strong>Route:</strong> {trial.route} &nbsp;·&nbsp; <strong>Sponsor:</strong> {trial.sponsor}</p>
@@ -460,7 +462,7 @@ export default function SponsorPortalPage() {
                         <CheckCircle2 className="w-4 h-4" /> Meets prescreen criteria
                       </p>
                       <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-1.5 leading-relaxed">
-                        This patient meets EMR-verifiable criteria for {trial?.name}. Contact the site coordinator to initiate formal screening and consent.
+                        This synthetic demo patient meets the record-checkable criteria for {trial?.name}. Contact the site coordinator to initiate formal screening and consent.
                       </p>
                     </div>
                   )}

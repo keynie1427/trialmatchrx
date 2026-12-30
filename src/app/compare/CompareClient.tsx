@@ -1,5 +1,6 @@
 'use client';
 
+import { mapPhases, extractBiomarkers } from '@/lib/trialParsing';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
@@ -215,7 +216,7 @@ function transformStudyToTrial(study: any): Trial | null {
       officialTitle: id.officialTitle,
       status: mapStatus(status.overallStatus) as any,
       lastUpdateDate: status.lastUpdateSubmitDate || new Date().toISOString(),
-      phase: mapPhase(design.phases?.[0]),
+      phase: mapPhases(design.phases),
       studyType: 'Interventional',
       conditions: conditions.conditions || [],
       interventions: (arms.interventions || []).map((i: any) => ({
@@ -251,22 +252,3 @@ function mapStatus(status: string): string {
   return map[status] || status || 'Unknown';
 }
 
-function mapPhase(phase?: string): any {
-  if (!phase) return 'Not Applicable';
-  const map: Record<string, string> = {
-    EARLY_PHASE1: 'Early Phase 1',
-    PHASE1: 'Phase 1',
-    PHASE2: 'Phase 2',
-    PHASE3: 'Phase 3',
-    PHASE4: 'Phase 4',
-  };
-  return map[phase] || 'Not Applicable';
-}
-
-function extractBiomarkers(text: string): string[] {
-  const found = new Set<string>();
-  const patterns = ['EGFR', 'ALK', 'ROS1', 'KRAS', 'BRAF', 'HER2', 'PD-L1', 'BRCA', 'MSI-H', 'NTRK'];
-  const upper = text.toUpperCase();
-  patterns.forEach(p => { if (upper.includes(p)) found.add(p); });
-  return Array.from(found);
-}

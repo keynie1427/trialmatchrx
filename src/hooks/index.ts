@@ -18,6 +18,7 @@ import { getUser, createUser, updateUserProfile, getTrial } from '@/lib/firestor
 import { useUserStore, useSearchStore, useSavedTrialsStore, useUIStore } from '@/lib/store';
 import type { PatientProfile, SearchCriteria, SearchResult, Trial, TrialPhase, MatchReason } from '@/types';
 import { extractDemographics } from '@/lib/demographics';
+import { mapPhases, extractBiomarkers, extractStages, buildPhaseFilter } from '@/lib/trialParsing';
 
 // =============================================================================
 // AUTH HOOK
@@ -134,7 +135,7 @@ export function useAuth() {
     logout();
   }, [logout]);
 
-  const saveProfile = useCallback(async (profileData: PatientProfile) => { console.log("INSIDE SAVEPROFILE", profileData);
+  const saveProfile = useCallback(async (profileData: PatientProfile) => {
     if (!user) return;
     
     // Remove undefined values - Firestore doesn't accept them
@@ -143,7 +144,7 @@ export function useAuth() {
     ) as PatientProfile;
     
     try {
-      console.log("CALLING UPDATEUSERPROFILE"); await updateUserProfile(user.uid, cleanedProfile); console.log("UPDATEUSERPROFILE DONE");
+      await updateUserProfile(user.uid, cleanedProfile);
       setProfile(cleanedProfile);
     } catch (err) {
       console.warn('Failed to save profile to Firestore:', err);
@@ -172,7 +173,10 @@ export function useAuth() {
 // =============================================================================
 
 // ClinicalTrials.gov API search
-async function searchClinicalTrialsGov(criteria: SearchCriteria): Promise<{ trials: Trial[]; total: number }> {
+async function searchClinicalTrialsGov(
+  criteria: SearchCriteria,
+  pageToken?: string
+): Promise<{ trials: Trial[]; total: number; nextPageToken: string | null }> {
   const CTG_API = 'https://clinicaltrials.gov/api/v2/studies';
   
   const params = new URLSearchParams();
@@ -193,6 +197,7 @@ async function searchClinicalTrialsGov(criteria: SearchCriteria): Promise<{ tria
   params.set('filter.overallStatus', 'RECRUITING');
   params.set('pageSize', String(criteria.limit || 25));
   params.set('countTotal', 'true');
+  if (pageToken) params.set('pageToken', pageToken);
   
   // Add biomarkers to search if specified
   if (criteria.biomarkers && criteria.biomarkers.length > 0) {
@@ -201,7 +206,10 @@ async function searchClinicalTrialsGov(criteria: SearchCriteria): Promise<{ tria
   
   // Age / sex eligibility filtering (server-side via Essie advanced filter).
   // Trials with no minimum/maximum age listed have no limit, so MISSING counts as a match.
-  const advancedFilter = buildEligibilityFilter(criteria);
+  // Phase goes through the same filter.
+  const advancedFilter = [buildEligibilityFilter(criteria), buildPhaseFilter(criteria.phase)]
+    .filter(Boolean)
+    .join(' AND ');
   if (advancedFilter) {
     params.set('filter.advanced', advancedFilter);
   }
@@ -222,7 +230,7 @@ async function searchClinicalTrialsGov(criteria: SearchCriteria): Promise<{ tria
 
   // If the API rejects the advanced filter, fall back to the plain query;
   // age/sex are still enforced client-side below.
-  if (!response.ok && advancedFilter) {
+  if (!response.ok && advancedFilter && !pageToken) {
     console.warn('ClinicalTrials.gov rejected eligibility filter, falling back to client-side filtering');
     params.delete('filter.advanced');
     response = await fetch(`${CTG_API}?${params.toString()}`);
@@ -270,7 +278,7 @@ async function searchClinicalTrialsGov(criteria: SearchCriteria): Promise<{ tria
       officialTitle: id.officialTitle,
       status: mapStatus(status.overallStatus),
       lastUpdateDate: status.lastUpdateSubmitDate || new Date().toISOString(),
-      phase: mapPhase(design.phases?.[0]),
+      phase: mapPhases(design.phases),
       studyType: 'Interventional',
       conditions: conditions.conditions || [],
       conditionsNormalized: normalizeConditions(conditions.conditions || []),
@@ -378,7 +386,11 @@ async function searchClinicalTrialsGov(criteria: SearchCriteria): Promise<{ tria
   }
   
   const apiTotal = data.totalCount || 0;
-  return { trials, total: Math.max(apiTotal - removedByDemographics, trials.length) };
+  return {
+    trials,
+    total: Math.max(apiTotal - removedByDemographics, trials.length),
+    nextPageToken: data.nextPageToken || null,
+  };
 }
 
 // Build a ClinicalTrials.gov Essie expression for age/sex eligibility
@@ -661,20 +673,6 @@ function mapStatus(status: string): string {
   return map[status] || status || 'Unknown';
 }
 
-function mapPhase(phase?: string): TrialPhase {
-  if (!phase) return 'Not Applicable';
-  const map: Record<string, TrialPhase> = {
-    EARLY_PHASE1: 'Early Phase 1',
-    PHASE1: 'Phase 1',
-    PHASE1_PHASE2: 'Phase 1/Phase 2',
-    PHASE2: 'Phase 2',
-    PHASE2_PHASE3: 'Phase 2/Phase 3',
-    PHASE3: 'Phase 3',
-    PHASE4: 'Phase 4',
-  };
-  return map[phase] || 'Not Applicable';
-}
-
 function parseAge(ageStr?: string): number | undefined {
   if (!ageStr) return undefined;
   const match = ageStr.match(/(\d+(?:\.\d+)?)\s*(year|month|week|day|hour|minute)?/i);
@@ -683,25 +681,6 @@ function parseAge(ageStr?: string): number | undefined {
   const unit = (match[2] || 'year').toLowerCase();
   const divisor: Record<string, number> = { year: 1, month: 12, week: 52, day: 365, hour: 8760, minute: 525600 };
   return value / (divisor[unit] || 1);
-}
-
-function extractBiomarkers(text: string): string[] {
-  const found = new Set<string>();
-  const patterns = ['EGFR', 'ALK', 'ROS1', 'KRAS', 'BRAF', 'HER2', 'PD-L1', 'BRCA', 'MSI-H', 'NTRK', 'RET', 'MET'];
-  const upper = text.toUpperCase();
-  patterns.forEach(p => { if (upper.includes(p)) found.add(p); });
-  return Array.from(found);
-}
-
-function extractStages(text: string, conditions: string[]): string[] {
-  const stages = new Set<string>();
-  const combined = `${text} ${conditions.join(' ')}`.toLowerCase();
-  if (combined.includes('stage i') || combined.includes('stage 1')) stages.add('Stage I');
-  if (combined.includes('stage ii') || combined.includes('stage 2')) stages.add('Stage II');
-  if (combined.includes('stage iii') || combined.includes('stage 3')) stages.add('Stage III');
-  if (combined.includes('stage iv') || combined.includes('stage 4')) stages.add('Stage IV');
-  if (combined.includes('metastatic')) stages.add('Metastatic');
-  return Array.from(stages);
 }
 
 function normalizeConditions(conditions: string[]): string[] {
@@ -891,7 +870,33 @@ function calculateMatchScore(trial: Trial & { nearestDistance?: number }, criter
     else if (trial.nearestDistance < 50) score += 4;
     else if (trial.nearestDistance < 100) score += 2;
   }
-  return Math.min(Math.round(score), 100);
+
+  // A score can only be as sure as the information behind it. Cancer type and a
+  // ZIP code alone must not produce a "100 match".
+  const known = [
+    criteria.cancerType || criteria.query,
+    criteria.stage,
+    criteria.biomarkers?.length,
+    criteria.priorTreatment,
+    criteria.age !== undefined || criteria.sex,
+  ].filter(Boolean).length;
+  const cap = [60, 70, 80, 88, 94, 98][known];
+  // Something in the criteria looks like it rules this person out.
+  const likelyExcluded = rs.some((r) => !r.matched && /may exclude you|likely not eligible/.test(r.details ?? ''));
+  // Scale rather than clip, so better matches still sort first.
+  return Math.round(Math.min(score, 100) * ((likelyExcluded ? Math.min(45, cap) : cap) / 100));
+}
+
+function scoreTrials(trials: (Trial & { nearestDistance?: number })[], criteria: SearchCriteria): SearchResult[] {
+  return trials.map((trial) => {
+    const matchReasons = buildMatchReasons(trial, criteria);
+    return {
+      trial,
+      matchScore: calculateMatchScore(trial, criteria, matchReasons),
+      matchReasons,
+      distance: trial.nearestDistance,
+    };
+  });
 }
 
 export function useTrialSearch() {
@@ -906,6 +911,9 @@ export function useTrialSearch() {
     setSearching,
     setError,
     clearResults,
+    nextPageToken,
+    isLoadingMore,
+    setPaging,
   } = useSearchStore();
 
   const search = useCallback(async (searchCriteria?: Partial<SearchCriteria>) => {
@@ -919,28 +927,39 @@ export function useTrialSearch() {
       const trials = response?.trials ?? [];
       const total = response?.total ?? 0;
       
-      // Calculate match scores
-      const searchResults: SearchResult[] = trials.map((trial: any) => {
-        const matchReasons = buildMatchReasons(trial, finalCriteria);
-        return {
-          trial,
-          matchScore: calculateMatchScore(trial, finalCriteria, matchReasons),
-          matchReasons,
-          distance: trial.nearestDistance,
-        };
-      });
+      const searchResults = scoreTrials(trials, finalCriteria);
       
       // Sort by match score
       searchResults.sort((a, b) => b.matchScore - a.matchScore);
       
       setResults(searchResults, total);
+      setPaging({ nextPageToken: response.nextPageToken, isLoadingMore: false });
     } catch (err: any) {
       console.error('Search error:', err);
       setError(err.message || 'Search failed');
     } finally {
       setSearching(false);
     }
-  }, [criteria, setCriteria, setResults, setSearching, setError]);
+  }, [criteria, setCriteria, setResults, setSearching, setError, setPaging]);
+
+  const loadMore = useCallback(async () => {
+    const state = useSearchStore.getState();
+    if (!state.nextPageToken || state.isLoadingMore) return;
+    const before = state.results;
+    setPaging({ isLoadingMore: true });
+    try {
+      const page = await searchClinicalTrialsGov(state.criteria, state.nextPageToken);
+      // A new search may have started while this page was loading
+      if (useSearchStore.getState().results !== before) { setPaging({ isLoadingMore: false }); return; }
+      const seen = new Set(before.map((r) => r.trial.nctId));
+      const added = scoreTrials(page.trials.filter((x) => !seen.has(x.nctId)), state.criteria);
+      setResults([...before, ...added], state.totalResults);
+      setPaging({ nextPageToken: page.nextPageToken, isLoadingMore: false });
+    } catch (err) {
+      console.error('Load more failed:', err);
+      setPaging({ isLoadingMore: false });
+    }
+  }, [setPaging, setResults]);
 
   const searchWithAI = useCallback(async (query: string, extra?: Partial<SearchCriteria>) => {
     // For now, do a simple keyword search
@@ -979,6 +998,9 @@ export function useTrialSearch() {
     totalResults,
     search,
     searchWithAI,
+    loadMore,
+    hasMore: !!nextPageToken,
+    isLoadingMore,
     setCriteria,
     resetCriteria: clearResults,
   };

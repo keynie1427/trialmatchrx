@@ -1,7 +1,12 @@
+import { guardAiRequest } from '@/lib/aiGuard';
+import { mapPhases, extractBiomarkers } from '@/lib/trialParsing';
 import { NextRequest, NextResponse } from 'next/server';
 
 // POST /api/ai/similar
 export async function POST(request: NextRequest) {
+  const blocked = await guardAiRequest(request);
+  if (blocked) return blocked;
+
   try {
     const { trial, patientProfile, limit = 5 } = await request.json();
 
@@ -227,7 +232,7 @@ function transformStudy(study: any): any {
       briefTitle: id.briefTitle,
       officialTitle: id.officialTitle,
       status: mapStatus(status.overallStatus) as any,
-      phase: mapPhase(design.phases?.[0]),
+      phase: mapPhases(design.phases),
       conditions: conditions.conditions || [],
       interventions: (arms.interventions || []).map((i: any) => ({
         type: i.type || 'Other',
@@ -259,33 +264,6 @@ function mapStatus(status: string): string {
     COMPLETED: 'Completed',
   };
   return map[status] || status || 'Unknown';
-}
-
-function mapPhase(phase?: string): string {
-  if (!phase) return 'Not Applicable';
-  const map: Record<string, string> = {
-    EARLY_PHASE1: 'Early Phase 1',
-    PHASE1: 'Phase 1',
-    PHASE1_PHASE2: 'Phase 1/Phase 2',
-    PHASE2: 'Phase 2',
-    PHASE2_PHASE3: 'Phase 2/Phase 3',
-    PHASE3: 'Phase 3',
-    PHASE4: 'Phase 4',
-  };
-  return map[phase] || 'Not Applicable';
-}
-
-function extractBiomarkers(text: string): string[] {
-  const found = new Set<string>();
-  const patterns = [
-    'EGFR', 'ALK', 'ROS1', 'KRAS', 'BRAF', 'HER2', 'PD-L1', 'BRCA1', 'BRCA2',
-    'MSI-H', 'NTRK', 'RET', 'MET', 'PIK3CA', 'FGFR', 'IDH1', 'IDH2',
-  ];
-  const upper = text.toUpperCase();
-  patterns.forEach((p) => {
-    if (upper.includes(p)) found.add(p);
-  });
-  return Array.from(found);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

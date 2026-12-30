@@ -13,6 +13,8 @@
 //   3. Summary Stats  — eligibility yield, screen failure rate
 //   4. Failure Analysis — breakdown by exclusion criterion
 
+import { TRIALS, currentTrialId } from '@/lib/trialMatcherData';
+import { internalHeaders } from '@/lib/matcherAccess';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminApp, getAdminDb, getAdminAuth, verifyAdminRole } from '@/lib/firebaseAdmin';
 import * as XLSX from 'xlsx';
@@ -35,19 +37,8 @@ async function verifyAccess(req: NextRequest): Promise<boolean> {
   }
 }
 
-// ─── Trial definitions (inline to avoid import issues in API route) ───────────
-
-const TRIAL_NAMES: Record<string, { name: string; sponsor: string; phase: string; drug: string; indication: string; status: string }> = {
-  NCT06983743: { name: 'ERAS-0015 (AURORAS-1)', sponsor: 'Erasca, Inc.', phase: 'Phase 1/1b', drug: 'ERAS-0015 ± pembrolizumab', indication: 'RAS-mutant Advanced Solid Tumors', status: 'Recruiting' },
-  NCT04093167: { name: 'MARIPOSA-2', sponsor: 'Janssen / Johnson & Johnson', phase: 'Phase 3', drug: 'Amivantamab + lazertinib', indication: 'EGFR-mutant NSCLC', status: 'Active' },
-  NCT04657003: { name: 'BREAKWATER', sponsor: 'Pfizer', phase: 'Phase 3', drug: 'Encorafenib + cetuximab', indication: 'BRAF V600E mCRC', status: 'Recruiting' },
-  NCT02628067: { name: 'KEYNOTE-158', sponsor: 'Merck', phase: 'Phase 2', drug: 'Pembrolizumab', indication: 'MSI-H Advanced Solid Tumors', status: 'Active' },
-  NCT02422615: { name: 'MONARCH-3', sponsor: 'Eli Lilly', phase: 'Phase 3', drug: 'Abemaciclib + letrozole', indication: 'HR+/HER2- Metastatic Breast Cancer', status: 'Active' },
-  NCT04494425: { name: 'DESTINY-Breast06', sponsor: 'AstraZeneca', phase: 'Phase 3', drug: 'T-DXd (trastuzumab deruxtecan)', indication: 'HER2+ Metastatic Breast Cancer', status: 'Recruiting' },
-  NCT02263508: { name: 'MASTERKEY-265', sponsor: 'Amgen / Merck', phase: 'Phase 3', drug: 'Talimogene laherparepvec + pembrolizumab', indication: 'BRAF V600 Melanoma', status: 'Active' },
-  NCT03318939: { name: 'ZENITH20', sponsor: 'Janssen', phase: 'Phase 2', drug: 'Amivantamab', indication: 'EGFR Exon 20 NSCLC', status: 'Active' },
-  NCT03539536: { name: 'PRODIGE-48', sponsor: 'UNICANCER', phase: 'Phase 2/3', drug: 'mFOLFIRINOX ± olaparib', indication: 'Metastatic Pancreatic Cancer', status: 'Recruiting' },
-};
+// Trial details come from the one shared list, so a correction there reaches this report.
+const TRIAL_NAMES = TRIALS;
 
 // ─── Cell styling helpers ─────────────────────────────────────────────────────
 
@@ -92,7 +83,7 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => ({}));
-  const { trialId } = body;
+  const trialId = typeof body.trialId === 'string' ? currentTrialId(body.trialId) : '';
 
   if (!trialId || !TRIAL_NAMES[trialId]) {
     return NextResponse.json({ error: 'Invalid or missing trialId' }, { status: 400 });
@@ -100,7 +91,7 @@ export async function POST(req: NextRequest) {
 
   // Fetch patient data
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://mytrialmatchrx.com';
-  const patientsRes = await fetch(`${baseUrl}/api/trial-matcher/patients`);
+  const patientsRes = await fetch(`${baseUrl}/api/trial-matcher/patients`, { headers: internalHeaders(), cache: 'no-store' });
   if (!patientsRes.ok) {
     return NextResponse.json({ error: 'Failed to fetch patient data' }, { status: 500 });
   }
@@ -120,28 +111,24 @@ export async function POST(req: NextRequest) {
   // ─── Sheet 1: Cover ──────────────────────────────────────────────────────────
 
   const coverData = [
-    ['MyTrialMatchRX — IRB Pre-Screening Log'],
-    ['EMR-Driven Clinical Trial Eligibility Documentation'],
+    ['DEMO — SYNTHETIC PATIENTS — NOT FOR IRB OR SPONSOR SUBMISSION'],
+    ['MyTrialMatchRX pre-screening log (sample)'],
     [''],
     ['PROTOCOL INFORMATION', '', 'SCREENING DOCUMENTATION', ''],
     ['NCT ID:', trialId, 'Report Date:', today],
-    ['Trial Name:', trialInfo.name, 'Screening Method:', 'EMR-driven (FHIR R4)'],
-    ['Sponsor:', trialInfo.sponsor, 'Data Source:', 'MyTrialMatchRX Platform'],
+    ['Trial Name:', trialInfo.name, 'Screening Method:', 'Automated check of synthetic FHIR R4 records'],
+    ['Sponsor:', trialInfo.sponsor, 'Data Source:', 'Synthetic patients (Synthea). No real people.'],
     ['Phase:', trialInfo.phase, 'Total Screened:', total],
     ['Drug:', trialInfo.drug, 'Likely Eligible:', eligible.length],
     ['Indication:', trialInfo.indication, 'Review Required:', review.length],
     ['Status:', trialInfo.status, 'Screen Failures:', excluded.length],
-    ['', '', 'Screen Failure Rate:', `${((excluded.length / total) * 100).toFixed(1)}%`],
-    ['', '', 'Eligibility Yield:', `${(((eligible.length + review.length) / total) * 100).toFixed(1)}%`],
-    [''],
-    ['REGULATORY REFERENCES'],
-    ['21 CFR Part 11 — Electronic Records; Electronic Signatures'],
-    ['ICH E6(R2) — Good Clinical Practice'],
-    ['ICH E8 — General Considerations for Clinical Studies'],
-    ['FDA Guidance: Considerations for the Design, Development, and Validation of Electronic Systems Used in Clinical Investigations'],
+    ['', '', 'Screen Failure Rate:', `${((excluded.length / Math.max(total, 1)) * 100).toFixed(1)}%`],
+    ['', '', 'Eligibility Yield:', `${(((eligible.length + review.length) / Math.max(total, 1)) * 100).toFixed(1)}%`],
     [''],
     ['DISCLAIMER'],
-    ['This pre-screening log was generated by the MyTrialMatchRX EMR-driven eligibility engine.'],
+    ['Every patient in this file is computer-generated. No one was screened, enrolled or contacted.'],
+    ['This file has not been validated under 21 CFR Part 11 or ICH E6 and must not be filed as a trial record.'],
+    ['This pre-screening log was generated by the MyTrialMatchRX eligibility engine.'],
     ['All patients identified require formal eligibility confirmation per protocol before consent.'],
     ['This document is for investigator use only and should not be distributed outside the study team.'],
   ];
@@ -172,7 +159,7 @@ export async function POST(req: NextRequest) {
     'Prior Chemo', 'Prior Immuno', 'Prior Targeted', 'Prior Radiation', 'Prior Surgery',
     'Age ≥ 18', 'Solid Tumor', 'Biomarker', 'ECOG 0-1', 'Prior Therapy', 'Organ Function',
     'Match Score (%)', 'Eligibility Status', 'Primary Exclusion Reason',
-    'Screen Date', 'Data Source', 'Reviewed By',
+    'Screen Date', 'Data Source', 'Review',
   ];
 
   const logRows: any[][] = [logHeaders];
@@ -233,8 +220,8 @@ export async function POST(req: NextRequest) {
       tm.status === 'LIKELY_ELIGIBLE' ? 'LIKELY ELIGIBLE' : tm.status === 'REVIEW_REQUIRED' ? 'REVIEW REQUIRED' : 'EXCLUDED',
       exclusionReasons || '',
       todayISO,
-      'FHIR R4 / EMR',
-      'MyTrialMatchRX Engine',
+      'Synthetic (Synthea)',
+      'Automated, no human review',
     ];
 
     logRows.push(row);
@@ -261,21 +248,21 @@ export async function POST(req: NextRequest) {
   // ─── Sheet 3: Summary Statistics ─────────────────────────────────────────────
 
   const summaryData = [
-    ['Screening Summary Statistics'],
+    ['Screening Summary Statistics (SYNTHETIC DEMO DATA)'],
     [''],
     ['Metric', 'Count', 'Percentage', 'Notes'],
     ['Total patients screened', total, '100.0%', `${total.toLocaleString()}-patient cohort`],
-    ['Likely eligible', eligible.length, `${((eligible.length / total) * 100).toFixed(1)}%`, 'Passed all EMR-verifiable criteria'],
-    ['Review required', review.length, `${((review.length / total) * 100).toFixed(1)}%`, 'Data gaps requiring manual review'],
-    ['Screen failures (excluded)', excluded.length, `${((excluded.length / total) * 100).toFixed(1)}%`, 'Did not meet one or more criteria'],
+    ['Likely eligible', eligible.length, `${((eligible.length / Math.max(total, 1)) * 100).toFixed(1)}%`, 'No recorded value fails a requirement'],
+    ['Review required', review.length, `${((review.length / Math.max(total, 1)) * 100).toFixed(1)}%`, 'Data gaps requiring manual review'],
+    ['Screen failures (excluded)', excluded.length, `${((excluded.length / Math.max(total, 1)) * 100).toFixed(1)}%`, 'Did not meet one or more criteria'],
     [''],
-    ['Screen failure rate', excluded.length, `${((excluded.length / total) * 100).toFixed(1)}%`, ''],
-    ['Eligibility yield', eligible.length + review.length, `${(((eligible.length + review.length) / total) * 100).toFixed(1)}%`, 'Eligible + review / total screened'],
+    ['Screen failure rate', excluded.length, `${((excluded.length / Math.max(total, 1)) * 100).toFixed(1)}%`, ''],
+    ['Eligibility yield', eligible.length + review.length, `${(((eligible.length + review.length) / Math.max(total, 1)) * 100).toFixed(1)}%`, 'Eligible + review / total screened'],
     [''],
     ['Disposition', 'n', '% of Screened', ''],
-    ['Proceeded to formal screening', eligible.length, `${((eligible.length / total) * 100).toFixed(1)}%`, 'Likely eligible patients'],
-    ['Pending review', review.length, `${((review.length / total) * 100).toFixed(1)}%`, 'Require manual data verification'],
-    ['Screen failure — criteria not met', excluded.length, `${((excluded.length / total) * 100).toFixed(1)}%`, 'Automatic exclusion'],
+    ['Would go to formal screening', eligible.length, `${((eligible.length / Math.max(total, 1)) * 100).toFixed(1)}%`, 'Likely eligible patients'],
+    ['Pending review', review.length, `${((review.length / Math.max(total, 1)) * 100).toFixed(1)}%`, 'Require manual data verification'],
+    ['Screen failure — criteria not met', excluded.length, `${((excluded.length / Math.max(total, 1)) * 100).toFixed(1)}%`, 'Automatic exclusion'],
   ];
 
   const summarySheet = XLSX.utils.aoa_to_sheet(summaryData);
@@ -293,7 +280,7 @@ export async function POST(req: NextRequest) {
   });
 
   const failureData = [
-    ['Screen Failure Analysis by Criterion'],
+    ['Screen Failure Analysis by Criterion (SYNTHETIC DEMO DATA)'],
     [`Trial: ${trialInfo.name} (${trialId})`],
     [''],
     ['Exclusion Criterion', 'Screen Failures (n)', '% of Total Screened', '% of All Failures', 'Notes'],
@@ -302,12 +289,12 @@ export async function POST(req: NextRequest) {
       .map(([criterion, count]) => [
         criterion,
         count,
-        `${((count / total) * 100).toFixed(1)}%`,
+        `${((count / Math.max(total, 1)) * 100).toFixed(1)}%`,
         `${((count / Math.max(excluded.length, 1)) * 100).toFixed(1)}%`,
         count === excluded.length ? 'Primary exclusion criterion' : '',
       ]),
     [''],
-    ['TOTAL SCREEN FAILURES', excluded.length, `${((excluded.length / total) * 100).toFixed(1)}%`, '100.0%', ''],
+    ['TOTAL SCREEN FAILURES', excluded.length, `${((excluded.length / Math.max(total, 1)) * 100).toFixed(1)}%`, '100.0%', ''],
   ];
 
   const failureSheet = XLSX.utils.aoa_to_sheet(failureData);
@@ -322,7 +309,7 @@ export async function POST(req: NextRequest) {
     status: 200,
     headers: {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'Content-Disposition': `attachment; filename="IRB_Screening_Log_${trialId}_${todayISO}.xlsx"`,
+      'Content-Disposition': `attachment; filename="DEMO_Screening_Log_${trialId}_${todayISO}.xlsx"`,
       'Content-Length': buffer.length.toString(),
     },
   });

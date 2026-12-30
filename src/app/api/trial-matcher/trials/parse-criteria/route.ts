@@ -6,6 +6,7 @@
 //   - Auto-confirmed vs needs-review classification
 //   - Live patient match count validation against current cohort
 
+import { internalHeaders } from '@/lib/matcherAccess';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminRole } from '@/lib/firebaseAdmin';
 
@@ -116,7 +117,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-    const pRes = await fetch(`${baseUrl}/api/trial-matcher/patients`);
+    const pRes = await fetch(`${baseUrl}/api/trial-matcher/patients`, { headers: internalHeaders(), cache: 'no-store' });
     if (pRes.ok) {
       const { patients } = await pRes.json();
       totalPatients = patients.length;

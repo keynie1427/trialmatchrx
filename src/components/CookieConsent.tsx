@@ -46,8 +46,8 @@ export default function CookieConsent() {
             </p>
             <p className="text-xs text-surface-400 leading-relaxed">
               We use cookies and similar technologies to improve your experience,
-              analyze site usage, and support authentication. Your health data is
-              never shared with third parties.{' '}
+              analyze site usage, and support authentication. We never sell your
+              information.{' '}
               <Link
                 href="/legal/privacy"
                 className="text-primary-400 hover:text-primary-300 underline underline-offset-2 transition-colors"

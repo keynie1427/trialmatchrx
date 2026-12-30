@@ -103,7 +103,6 @@ display: ['var(--font-display)', 'system-ui', 'sans-serif'],
       backgroundImage: {
         'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',
         'gradient-mesh': 'url("/mesh-gradient.svg")',
-        'noise': 'url("/noise.png")',
       },
     },
   },

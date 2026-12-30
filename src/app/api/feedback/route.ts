@@ -1,31 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { initializeApp, getApps, cert } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getAdminDb } from '@/lib/firebaseAdmin';
 
-if (getApps().length === 0) {
-  try {
-    initializeApp({
-      credential: cert({
-        projectId: process.env.FIREBASE_PROJECT_ID,
-        clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-        privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
-      }),
-    });
-  } catch (error) {
-    console.error('Firebase Admin initialization error:', error);
-  }
-}
+const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const esc = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { type, message, email, page, userId, aiResponseId, rating } = body;
+    const type = clean(body.type, 40);
+    const message = clean(body.message, 4000);
+    const email = clean(body.email, 200);
+    const page = clean(body.page, 300);
+    const userId = clean(body.userId, 128);
+    const aiResponseId = clean(body.aiResponseId, 128);
+    const rating = ['string', 'number'].includes(typeof body.rating) ? body.rating : null;
 
     if (!message && !rating) {
       return NextResponse.json({ error: 'Message or rating required' }, { status: 400 });
     }
 
-    const db = getFirestore();
+    const db = getAdminDb();
     
     const feedback = {
       type: type || 'general',
@@ -56,13 +51,13 @@ export async function POST(request: NextRequest) {
             subject: `[Feedback] ${type || 'General'}: ${message.substring(0, 50)}...`,
             html: `
               <h2>New Feedback Received</h2>
-              <p><strong>Type:</strong> ${type || 'General'}</p>
-              <p><strong>Page:</strong> ${page || 'N/A'}</p>
-              <p><strong>User Email:</strong> ${email || 'Not provided'}</p>
-              <p><strong>User ID:</strong> ${userId || 'Anonymous'}</p>
+              <p><strong>Type:</strong> ${esc(type || 'General')}</p>
+              <p><strong>Page:</strong> ${esc(page || 'N/A')}</p>
+              <p><strong>User Email:</strong> ${esc(email || 'Not provided')}</p>
+              <p><strong>User ID:</strong> ${esc(userId || 'Anonymous')}</p>
               <hr />
               <p><strong>Message:</strong></p>
-              <p>${message}</p>
+              <p>${esc(message).replace(/\n/g, '<br/>')}</p>
               <hr />
               <p><small>Feedback ID: ${docRef.id}</small></p>
             `,

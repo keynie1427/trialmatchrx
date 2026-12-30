@@ -71,6 +71,7 @@ export default function PrivacyPolicyPage() {
           <li>Pages visited, features used and conversion events (for example, &quot;search submitted&quot; or &quot;trial saved&quot;), recorded without your name, email or the health details you entered</li>
           <li>Browser type, device type, referring website and approximate country/region</li>
           <li>Standard server logs kept by our hosting provider (IP address, time, page requested)</li>
+          <li>A scrambled (hashed) form of your IP address when you use AI features, kept only to limit abuse</li>
         </ul>
       </Section>
 

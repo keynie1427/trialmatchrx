@@ -1,7 +1,11 @@
+import { guardAiRequest } from '@/lib/aiGuard';
 import { NextRequest, NextResponse } from 'next/server';
 
 // POST /api/ai/summarize
 export async function POST(request: NextRequest) {
+  const blocked = await guardAiRequest(request);
+  if (blocked) return blocked;
+
   try {
     const { trial, language, audience } = await request.json();
     const lang: 'en' | 'es' = language === 'es' ? 'es' : 'en';

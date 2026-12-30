@@ -63,6 +63,9 @@ interface SearchState {
   isSearching: boolean;
   totalResults: number;
   error: string | null;
+  nextPageToken: string | null;
+  isLoadingMore: boolean;
+  setPaging: (p: { nextPageToken?: string | null; isLoadingMore?: boolean }) => void;
   setCriteria: (criteria: Partial<SearchCriteria>) => void;
   setResults: (results: SearchResult[], total: number) => void;
   setSearching: (isSearching: boolean) => void;
@@ -74,12 +77,9 @@ const defaultCriteria: SearchCriteria = {
   cancerType: '',
   biomarkers: [],
   stage: undefined,
-  priorTreatments: [],
   treatmentNaive: false,
   zip: '',
   distance: 100,
-  phases: [],
-  recruitingOnly: true,
   limit: 25,
 };
 
@@ -89,6 +89,9 @@ export const useSearchStore = create<SearchState>()((set) => ({
   isSearching: false,
   totalResults: 0,
   error: null,
+  nextPageToken: null,
+  isLoadingMore: false,
+  setPaging: (p) => set(p),
   setCriteria: (newCriteria) =>
     set((state) => ({
       criteria: { ...state.criteria, ...newCriteria },
@@ -96,7 +99,7 @@ export const useSearchStore = create<SearchState>()((set) => ({
   setResults: (results, total) => set({ results, totalResults: total }),
   setSearching: (isSearching) => set({ isSearching }),
   setError: (error) => set({ error }),
-  clearResults: () => set({ results: [], totalResults: 0, error: null }),
+  clearResults: () => set({ results: [], totalResults: 0, error: null, nextPageToken: null }),
 }));
 
 // =============================================================================

@@ -53,7 +53,8 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
   useEffect(() => {
     if (criteria.cancerType !== undefined) setCancerType(criteria.cancerType || '');
     if (criteria.zip !== undefined) setZip(criteria.zip || '');
-  }, [criteria.cancerType, criteria.zip]);
+    if (criteria.distance !== undefined) setDistance(criteria.distance);
+  }, [criteria.cancerType, criteria.zip, criteria.distance]);
   const { t, audience, lang } = useT();
   const setAudience = usePrefsStore((s) => s.setAudience);
   const isCaregiver = audience === 'caregiver';
@@ -111,14 +112,14 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
       // TRACK STANDARD SEARCH
       analytics_events.trialSearch({
         searchType: 'standard',
-        cancerType: cancerType || undefined,
-        stage: stage || undefined,
+        hasCancerType: !!cancerType,
+        hasStage: !!stage,
         biomarkerCount: selectedBiomarkers.length,
         phaseCount: selectedPhases.length,
         hasPriorTreatment: !!priorTreatment,
         hasLocation: !!zip,
         hasAge: parsedAge !== undefined,
-        sex: sex || undefined,
+        hasSex: !!sex,
         distance: zip ? distance : undefined,
         audience,
         lang,

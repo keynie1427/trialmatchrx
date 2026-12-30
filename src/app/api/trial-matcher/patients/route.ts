@@ -18,7 +18,8 @@
 //   const snapshot = await getDocs(collection(adminDb, 'patients'));
 //   const patients = snapshot.docs.map(d => d.data() as TrialMatcherPatient);
 
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { getMatcherCaller } from '@/lib/matcherAccess';
 import { readdir, readFile } from 'fs/promises';
 import { join } from 'path';
 import { parseFhirBundle } from '@/lib/fhirAdapter';
@@ -44,7 +45,16 @@ async function getActiveFirestoreTrials(): Promise<Array<{ nctId: string; matchi
   }
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  // Records here are synthetic today, but the page is built to hold real
+  // patient lists, so nobody gets in without an invitation and two-step sign-in.
+  const caller = await getMatcherCaller(req);
+  if (!caller) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const sponsorTrial = caller.kind === 'user' && caller.role === 'sponsor' ? caller.assignedTrialId : null;
+  if (caller.kind === 'user' && caller.role === 'sponsor' && !sponsorTrial) {
+    return NextResponse.json({ error: 'No trial assigned' }, { status: 403 });
+  }
+
   try {
     const syntheaDir = join(process.cwd(), 'public', 'synthea');
 
@@ -91,7 +101,21 @@ export async function GET() {
       return b.bestMatch.score - a.bestMatch.score;
     });
 
+    // Sponsors get their own trial only, with no patient identifiers.
+    if (sponsorTrial) {
+      const own = patients
+        .filter((p) => p.trialMatches[sponsorTrial] && p.trialMatches[sponsorTrial].status !== 'EXCLUDED')
+        .map((p, i) => ({
+          ...p,
+          patientId: `Subject ${i + 1}`,
+          trialMatches: { [sponsorTrial]: p.trialMatches[sponsorTrial] },
+          bestMatch: { trialId: sponsorTrial, score: p.trialMatches[sponsorTrial].score, status: p.trialMatches[sponsorTrial].status },
+        }));
+      return NextResponse.json({ patients: own, count: own.length, source: 'synthea-fhir-r4', synthetic: true });
+    }
+
     return NextResponse.json({
+      synthetic: true,
       patients,
       count: patients.length,
       total: jsonFiles.length,

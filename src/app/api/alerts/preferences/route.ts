@@ -1,21 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { initializeApp, getApps, cert } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
-
-if (getApps().length === 0) {
-  try {
-    initializeApp({
-      credential: cert({
-        projectId: process.env.FIREBASE_PROJECT_ID,
-        clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-        privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
-      }),
-    });
-  } catch (error) {
-    console.error('Firebase Admin initialization error:', error);
-  }
-}
+import { getAdminDb, getAdminAuth } from '@/lib/firebaseAdmin';
 
 export async function GET(request: NextRequest) {
   try {
@@ -27,13 +11,13 @@ export async function GET(request: NextRequest) {
     const token = authHeader.split('Bearer ')[1];
     let userId: string;
     try {
-      const decodedToken = await getAuth().verifyIdToken(token);
+      const decodedToken = await getAdminAuth().verifyIdToken(token);
       userId = decodedToken.uid;
     } catch {
       return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
     }
 
-    const db = getFirestore();
+    const db = getAdminDb();
     const docRef = db.collection('alertPreferences').doc(userId);
     const docSnap = await docRef.get();
 
@@ -58,7 +42,7 @@ export async function POST(request: NextRequest) {
     let userId: string;
     let userEmail: string;
     try {
-      const decodedToken = await getAuth().verifyIdToken(token);
+      const decodedToken = await getAdminAuth().verifyIdToken(token);
       userId = decodedToken.uid;
       userEmail = decodedToken.email || '';
     } catch {
@@ -66,19 +50,19 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { enabled, frequency, criteria, email } = body;
+    const { enabled, frequency, criteria } = body;
 
     if (frequency && !['daily', 'weekly', 'biweekly'].includes(frequency)) {
       return NextResponse.json({ error: 'Invalid frequency' }, { status: 400 });
     }
 
-    const db = getFirestore();
+    const db = getAdminDb();
     const docRef = db.collection('alertPreferences').doc(userId);
     const existing = await docRef.get();
 
     const preferences: any = {
       userId,
-      email: email || userEmail,
+      email: userEmail, // always the signed-in address, so alerts can't be pointed at someone else
       enabled: enabled ?? true,
       frequency: frequency || 'weekly',
       criteria: criteria || {},
@@ -107,13 +91,13 @@ export async function DELETE(request: NextRequest) {
     const token = authHeader.split('Bearer ')[1];
     let userId: string;
     try {
-      const decodedToken = await getAuth().verifyIdToken(token);
+      const decodedToken = await getAdminAuth().verifyIdToken(token);
       userId = decodedToken.uid;
     } catch {
       return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
     }
 
-    const db = getFirestore();
+    const db = getAdminDb();
     await db.collection('alertPreferences').doc(userId).delete();
 
     return NextResponse.json({ success: true });

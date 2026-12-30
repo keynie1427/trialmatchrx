@@ -11,12 +11,16 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { getMatcherCaller } from "@/lib/matcherAccess";
 import type { PatientProfile, SearchResponse, SearchResult } from "@/types";
 
 const QUANTUM_API_URL =
   process.env.QUANTUM_API_URL || "http://localhost:5001";
 
 export async function POST(request: NextRequest) {
+  const caller = await getMatcherCaller(request);
+  if (!caller) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
   try {
     const body = await request.json();
     const { profile, useFirestore = true, limit = 30 } = body as {
@@ -69,7 +73,7 @@ export async function POST(request: NextRequest) {
         biomarkers: [],
         states: [],
       },
-      aiSummary: `Quantum-classical hybrid matching found ${quantumData.eligibleCount} eligible trials out of ${quantumData.total} analyzed.`,
+      aiSummary: `Quantum-classical hybrid matching flagged ${quantumData.eligibleCount} possible matches out of ${quantumData.total} analyzed.`,
       quantumEnabled: quantumData.quantumEnabled,
       aiEnabled: quantumData.aiEnabled,
       eligibleCount: quantumData.eligibleCount,

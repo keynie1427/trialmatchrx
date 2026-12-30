@@ -121,12 +121,12 @@ export function generateTrialReport(
     <div class="header">
       <div>
         <div class="logo">MyTrialMatchRX</div>
-        <div class="logo-sub">EMR-Driven Trial Matching Platform</div>
+        <div class="logo-sub">SAMPLE — synthetic patients, no real records</div>
       </div>
       <div style="text-align:right;">
         <div class="report-title">${trial.name}</div>
         <div class="report-meta">${trial.nctId} · ${trial.phase} · ${trial.sponsor}</div>
-        <div class="report-meta">Generated: ${date} · CONFIDENTIAL — FOR INVESTIGATOR USE ONLY</div>
+        <div class="report-meta">Generated: ${date} · SAMPLE DATA</div>
       </div>
     </div>
 
@@ -156,7 +156,7 @@ export function generateTrialReport(
       <span>Page 1 · MyTrialMatchRX · ${date}</span>
     </div>
     <div class="disclaimer">
-      This report is generated from EMR-derived data for investigator prescreening purposes only. 
+      This report is a sample generated from synthetic patient records. 
       All patients require formal eligibility confirmation per protocol before consent. 
       Not for distribution outside the study team.
     </div>
@@ -215,11 +215,11 @@ export function generatePatientReport(
     <div class="header">
       <div>
         <div class="logo">MyTrialMatchRX</div>
-        <div class="logo-sub">EMR-Driven Trial Matching Platform</div>
+        <div class="logo-sub">SAMPLE — synthetic patients, no real records</div>
       </div>
       <div style="text-align:right;">
         <div class="report-title">Patient Eligibility Report</div>
-        <div class="report-meta">Generated: ${date} · CONFIDENTIAL</div>
+        <div class="report-meta">Generated: ${date} · SAMPLE DATA</div>
       </div>
     </div>
 
@@ -262,7 +262,7 @@ export function generatePatientReport(
       <span>MyTrialMatchRX · ${date}</span>
     </div>
     <div class="disclaimer">
-      This report is generated from EMR-derived data for investigator prescreening purposes only.
+      This report is a sample generated from synthetic patient records.
       Requires formal eligibility confirmation per protocol before consent. Not for distribution outside the study team.
     </div>
   `;

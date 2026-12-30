@@ -17,6 +17,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAdminApp, getAdminDb, getAdminAuth } from '@/lib/firebaseAdmin';
 import { Timestamp } from 'firebase-admin/firestore';
 import { assertSecondFactor } from '@/lib/serverMfa';
+import { mapPhases } from '@/lib/trialParsing';
 
 
 
@@ -73,7 +74,7 @@ function parseCtStudy(data: any, colorIdx: number) {
   const sponsor = p.sponsorCollaboratorsModule || {};
   const arms = p.armsInterventionsModule || {};
 
-  const phase = (design.phases || []).join('/').replace(/PHASE/g, 'Phase ') || 'N/A';
+  const phase = mapPhases(design.phases);
   const interventions = (arms.interventions || [])
     .filter((i: any) => ['DRUG','BIOLOGICAL'].includes(i.type))
     .map((i: any) => i.name).slice(0, 3).join(' + ') || 'See protocol';
@@ -147,12 +148,15 @@ export async function POST(req: NextRequest) {
         const params = new URLSearchParams({
           'query.term': term,
           'filter.overallStatus': 'RECRUITING,NOT_YET_RECRUITING',
-          'filter.studyType': 'INTERVENTIONAL',
+          'filter.advanced': 'AREA[StudyType]INTERVENTIONAL',
           pageSize: '5',
           format: 'json',
         });
         const res = await fetch(`${CT_BASE}/studies?${params}`);
-        if (!res.ok) continue;
+        if (!res.ok) {
+          errors.push(`Query "${label}" failed: ClinicalTrials.gov returned ${res.status}`);
+          continue;
+        }
         const data = await res.json();
 
         for (const study of (data.studies || [])) {

@@ -56,14 +56,14 @@ export default function ProfilePage() {
 
   // Load existing profile data
   useEffect(() => {
-    if (user) { console.log("USER DATA:", user);
+    if (user) { 
       setFormData(prev => ({
         ...prev,
         displayName: user.displayName || '',
         email: user.email || '',
       }));
     }
-    if (profile) { console.log("PROFILE DATA:", profile);
+    if (profile) { 
       setFormData(prev => ({
         ...prev,
         email: user?.email || prev.email, displayName: profile.displayName || prev.displayName, cancerType: profile.cancerType || '',
@@ -81,13 +81,13 @@ export default function ProfilePage() {
     }
   }, [user, profile]);
 
-  const handleSave = async () => { console.log("SAVE STARTED");
+  const handleSave = async () => { 
     setIsSaving(true);
     setSaveError('');
     setSaveSuccess(false);
 
     try {
-      console.log("CALLING SAVEPROFILE"); await saveProfile({ willingToTravel: true, preferredPhases: [], excludePhase1: false, displayName: formData.displayName, alertsEnabled: formData.alertsEnabled,
+      await saveProfile({ willingToTravel: true, preferredPhases: [], excludePhase1: false, displayName: formData.displayName, alertsEnabled: formData.alertsEnabled,
         cancerType: formData.cancerType,
         cancerSubtype: formData.cancerSubtype,
         stage: formData.stage as any,

@@ -45,7 +45,7 @@ function SearchUrlRunner() {
 
 export default function SearchPage() {
   const router = useRouter();
-  const { results = [], isLoading, error, totalResults = 0, criteria = {} } = useTrialSearch();
+  const { results = [], isLoading, error, totalResults = 0, criteria = {}, loadMore, hasMore, isLoadingMore } = useTrialSearch();
   const { profile } = useAuth();
   
   const [showFilters, setShowFilters] = useState(true);
@@ -149,7 +149,7 @@ export default function SearchPage() {
                       <span className="font-semibold text-surface-900 dark:text-surface-100">
                         {totalResults.toLocaleString()}
                       </span>{' '}
-                      trials found
+                      trials found{sortedResults.length < totalResults && <span className="text-sm"> (showing {sortedResults.length})</span>}
                       {criteria.cancerType && (
                         <span> for <span className="font-medium">{criteria.cancerType}</span></span>
                       )}
@@ -199,6 +199,12 @@ export default function SearchPage() {
               </div>
 
               {!isLoading && sortedResults.length > 0 && <MedicalNotice className="mb-4" />}
+
+              {!isLoading && sortedResults.length > 0 && criteria.cancerType && !criteria.stage && !criteria.biomarkers?.length && (
+                <p className="mb-4 text-sm text-surface-600 dark:text-surface-400">
+                  Scores stay lower until we know more. Add a stage, biomarkers or prior treatment for a closer match.
+                </p>
+              )}
 
               {/* Smart Query Expansion - Shows when there's a search query */}
               {currentQuery && !isLoading && results.length > 0 && (
@@ -274,7 +280,7 @@ export default function SearchPage() {
                       key={result.trial.nctId}
                       initial={{ opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.3, delay: index * 0.05 }}
+                      transition={{ duration: 0.3, delay: (index % 25) * 0.05 }}
                     >
                       <TrialCard 
                         result={result} 
@@ -286,10 +292,10 @@ export default function SearchPage() {
               )}
 
               {/* Load More */}
-              {!isLoading && sortedResults.length > 0 && sortedResults.length < totalResults && (
+              {!isLoading && sortedResults.length > 0 && hasMore && (
                 <div className="mt-8 text-center">
-                  <button className="btn-secondary">
-                    Load More Trials
+                  <button className="btn-secondary" onClick={loadMore} disabled={isLoadingMore}>
+                    {isLoadingMore ? 'Loading…' : 'Load More Trials'}
                   </button>
                 </div>
               )}

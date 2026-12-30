@@ -35,6 +35,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAdminApp, getAdminDb, getAdminAuth } from '@/lib/firebaseAdmin';
 import { Timestamp } from 'firebase-admin/firestore';
 import { assertSecondFactor } from '@/lib/serverMfa';
+import { mapPhases } from '@/lib/trialParsing';
 
 
 async function verifyAdmin(req: NextRequest): Promise<string | null> {
@@ -74,7 +75,7 @@ function parseCtStudy(data: any) {
 
   const nctId      = id.nctId || '';
   const title      = id.briefTitle || '';
-  const phase      = (design.phases || []).join('/').replace('PHASE', 'Phase ').replace('_', '/') || 'N/A';
+  const phase      = mapPhases(design.phases);
   const status     = stat.overallStatus || '';
   const conditions = (p.conditionsModule?.conditions || []).join(', ');
   const sponsorName = sponsor.leadSponsor?.name || '';
@@ -157,7 +158,7 @@ export async function GET(req: NextRequest) {
       const params = new URLSearchParams({
         'query.term': query,
         'filter.overallStatus': 'RECRUITING,ACTIVE_NOT_RECRUITING',
-        'filter.studyType': 'INTERVENTIONAL',
+        'filter.advanced': 'AREA[StudyType]INTERVENTIONAL',
         pageSize: '10',
         format: 'json',
       });

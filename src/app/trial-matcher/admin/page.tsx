@@ -10,6 +10,7 @@
 //   Logged in, not admin   → redirect to /trial-matcher (or /access-denied)
 //   Logged in, admin       → show user management dashboard
 
+import { TRIALS } from '@/lib/trialMatcherData';
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -152,15 +153,11 @@ function UserModal({
                 className="w-full px-3 py-2 text-sm rounded-lg border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800 text-surface-900 dark:text-surface-100 outline-none focus:border-primary-400 cursor-pointer"
               >
                 <option value="">Select a trial…</option>
-                <option value="NCT06983743">NCT06983743 — ERAS-0015 (AURORAS-1)</option>
-                <option value="NCT04093167">NCT04093167 — MARIPOSA-2</option>
-                <option value="NCT04657003">NCT04657003 — BREAKWATER</option>
-                <option value="NCT02628067">NCT02628067 — KEYNOTE-158</option>
-                <option value="NCT02422615">NCT02422615 — MONARCH-3</option>
-                <option value="NCT04494425">NCT04494425 — DESTINY-Breast06</option>
-                <option value="NCT02263508">NCT02263508 — MASTERKEY-265</option>
-                <option value="NCT03318939">NCT03318939 — ZENITH20</option>
-                <option value="NCT03539536">NCT03539536 — PRODIGE-48</option>
+                {Object.values(TRIALS).map((t) => (
+                  <option key={t.nctId} value={t.nctId}>
+                    {t.nctId} — {t.name}{t.status === 'Recruiting' ? '' : ' (closed to enrollment)'}
+                  </option>
+                ))}
               </select>
               <p className="text-xs text-surface-400 mt-1">Sponsor will only see patients eligible for this trial.</p>
             </div>

@@ -123,9 +123,9 @@ export default function TrialCard({ result, showMatchReasons = true, compact = f
                 <span className={getStatusColor(trial.status)}>{trial.status}</span>
                 <span className={getPhaseColor(trial.phase)}>{trial.phase}</span>
                 {hasFDAApproved && (
-                  <span className="badge bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 flex items-center gap-1">
-                    <Shield className="w-3 h-3" />
-                    FDA Approved
+                  <span title="At least one drug in this trial is already FDA-approved for some use. The treatment being tested may not be." className="badge bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 flex items-center gap-1">
+                    <Shield className="w-3 h-3" aria-hidden="true" />
+                    Includes FDA-approved drug
                   </span>
                 )}
                 {hasNCIDesignated && (

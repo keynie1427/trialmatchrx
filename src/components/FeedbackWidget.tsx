@@ -4,17 +4,6 @@ import { useState } from 'react';
 import { useAuth } from '@/hooks';
 import { analytics_events } from '@/lib/analytics';
 
-// Find your feedback submit handler:
-const handleSubmit = async () => {
-  // Your existing feedback logic...
-
-  // Track feedback submission
-  analytics_events.feedbackSubmitted({
-    rating: rating,
-    hasComment: !!comment
-  });
-};
-
 export default function FeedbackWidget() {
   const { user } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
@@ -43,6 +32,7 @@ export default function FeedbackWidget() {
       });
 
       if (response.ok) {
+        analytics_events.feedbackSubmitted({ rating: 0, hasComment: true });
         setSent(true);
         setMessage('');
         setTimeout(() => {

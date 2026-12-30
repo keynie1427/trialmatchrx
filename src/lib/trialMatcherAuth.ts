@@ -56,7 +56,6 @@ export async function checkTrialMatcherAccess(email: string): Promise<AccessResu
     // Normalize email — Firestore doc IDs are case-sensitive
     const normalizedEmail = email.trim().toLowerCase();
 
-    console.log('[TrialMatcherAuth] Checking email:', normalizedEmail);
 
     const docRef = doc(db, 'trial_matcher_users', normalizedEmail);
     const docSnap = await Promise.race([
@@ -66,25 +65,18 @@ export async function checkTrialMatcherAccess(email: string): Promise<AccessResu
       ),
     ]);
 
-    console.log('[TrialMatcherAuth] Document exists:', docSnap.exists());
-    console.log('[TrialMatcherAuth] Document data:', docSnap.data());
 
     if (!docSnap.exists()) {
-      console.warn('[TrialMatcherAuth] Email not found in whitelist:', normalizedEmail);
       return { granted: false, reason: 'not_whitelisted' };
     }
 
     const data = docSnap.data() as TrialMatcherUser;
 
-    console.log('[TrialMatcherAuth] Role:', data.role);
-    console.log('[TrialMatcherAuth] Active:', data.active);
 
     if (data.active === false) {
-      console.warn('[TrialMatcherAuth] User is inactive:', normalizedEmail);
       return { granted: false, reason: 'inactive' };
     }
 
-    console.log('[TrialMatcherAuth] Access granted for:', normalizedEmail);
 
     return {
       granted: true,

@@ -1,7 +1,7 @@
 // src/lib/fhirAdapter.ts
 //
 // FHIR R4 Bundle → TrialMatcherPatient adapter
-// Supports 9 oncology trials across 6 tumor types
+// Supports the built-in trials in trialMatcherData.ts plus trials added in the admin page
 //
 // Biomarkers extracted: KRAS, EGFR, BRAF, HER2, MSI, ER, PR
 // Labs extracted: AST, ALT, Creatinine, Hemoglobin, Platelets, WBC
@@ -53,14 +53,28 @@ const CANCER_CODES: Array<{ patterns: string[]; type: string }> = [
   { patterns: ['C56','C57','363443007','413448000'], type: 'Ovarian Cancer' },
 ];
 
+// Match on the test's name first, as whole words. Searching for the letters "er"
+// also hits "HER2" and "serum", which returned the wrong test's result.
+const BIOMARKER_NAMES: Record<string, RegExp> = {
+  kras: /\bk-?ras\b/i,
+  egfr: /\begfr\b|epidermal growth factor receptor(?!\s*-?\s*2)/i,
+  braf: /\bb-?raf\b/i,
+  her2: /\bher-?2\b|\berbb2\b/i,
+  msi:  /\bmsi(-h)?\b|microsatellite|mismatch repair|\bd?mmr\b/i,
+  er:   /\ber\b|o?estrogen receptor/i,
+  pr:   /\bpr\b|\bpgr\b|progesterone receptor/i,
+};
+
+// Codes are the fallback for results with no name. Only codes that belong to one
+// marker are listed; 85319-2 and 55233-1 were shared between markers before.
 const BIOMARKER_LOINC: Record<string, string[]> = {
-  kras: ['55233-1','21717-0','79476-8'],
-  egfr: ['55201-8','85319-2'],
-  braf: ['81287-0','55233-1'],
-  her2: ['72383-3','18474-7','85319-2'],
+  kras: ['21717-0','79476-8'],
+  egfr: ['55201-8'],
+  braf: ['81287-0'],
+  her2: ['72383-3','18474-7'],
   msi:  ['81695-4','85062-8'],
-  er:   ['85319-2','10861-3'],
-  pr:   ['85320-0','10862-1'],
+  er:   ['10861-3'],
+  pr:   ['10862-1'],
 };
 
 const CHEMO_CODES = ['367336001','385786002'];
@@ -100,12 +114,14 @@ function detectCancerType(conditions: FhirCondition[]): string {
 }
 
 function extractBiomarker(observations: FhirObservation[], biomarker: string): string {
-  const loincs = BIOMARKER_LOINC[biomarker] || [];
-  const obs = observations.find(o => {
-    const codes = getCodes(o.code);
-    const display = o.code?.coding?.map(c => c.display?.toLowerCase() || '').join(' ') || '';
-    return loincs.some(l => codes.includes(l)) || display.includes(biomarker.toLowerCase());
-  });
+  const name = (o: FhirObservation) =>
+    [...(o.code?.coding?.map(c => c.display || '') ?? []), o.code?.text || ''].join(' ').trim();
+  const isAnyMarker = (n: string) => Object.values(BIOMARKER_NAMES).some(re => re.test(n));
+  // Most recent result wins when a test was repeated
+  const recent = [...observations].sort((x, y) => (y.effectiveDateTime || '').localeCompare(x.effectiveDateTime || ''));
+  const obs =
+    recent.find(o => BIOMARKER_NAMES[biomarker]?.test(name(o))) ??
+    recent.find(o => !isAnyMarker(name(o)) && getCodes(o.code).some(c => BIOMARKER_LOINC[biomarker]?.includes(c)));
   if (!obs) return 'Not tested';
   const valCodes = getCodes(obs.valueCodeableConcept);
   const valText = valCodes.join(' ').toLowerCase();
@@ -161,12 +177,27 @@ function getLastVisit(encounters: FhirEncounter[]): string {
 type BasePatient = Omit<TrialMatcherPatient, 'trialMatches' | 'bestMatch'>;
 type MatchResult = { score: number; status: 'LIKELY_ELIGIBLE' | 'REVIEW_REQUIRED' | 'EXCLUDED'; criteria: TrialMatcherPatient['trialMatches'][string]['criteria'] };
 
+// "Likely eligible" means nothing on record fails a requirement. Before this, a
+// patient could fail one of six (organ function, say), score 83%, and still be
+// listed as likely eligible.
+function statusFor(score: number, passes: (boolean | null)[]): MatchResult['status'] {
+  const failsOne = passes.some((p) => p === false);
+  if (score >= 83 && !failsOne) return 'LIKELY_ELIGIBLE';
+  return score >= 50 ? 'REVIEW_REQUIRED' : 'EXCLUDED';
+}
+
+// A test that was never done is unknown, not negative.
+function isNegative(result: string): boolean | null {
+  return result === 'Negative' ? true : result === 'Positive' ? false : null;
+}
+
 function scoreAndStatus(criteria: MatchResult['criteria'], hardExclude: boolean): Pick<MatchResult, 'score' | 'status'> {
   if (hardExclude) return { score: 0, status: 'EXCLUDED' };
   const passes = criteria.filter(c => c.type === 'include').map(c => c.pass);
   const score = Math.round(passes.filter(Boolean).length / passes.length * 1000) / 10;
-  const status = score >= 83 ? 'LIKELY_ELIGIBLE' : score >= 50 ? 'REVIEW_REQUIRED' : 'EXCLUDED';
-  return { score, status };
+  // A required item that is unknown needs a person to look at it.
+  const status = statusFor(score, passes);
+  return { score, status: status === 'LIKELY_ELIGIBLE' && passes.some(p => p === null) ? 'REVIEW_REQUIRED' : status };
 }
 
 function matchEras(p: BasePatient): MatchResult {
@@ -202,7 +233,7 @@ function matchMariposa(p: BasePatient): MatchResult {
 }
 
 function matchBreakwater(p: BasePatient): MatchResult {
-  const crc = p.cancerType === 'Colorectal Cancer'; const braf = p.biomarkers.braf === 'Positive'; const rasNeg = p.biomarkers.kras !== 'Positive';
+  const crc = p.cancerType === 'Colorectal Cancer'; const braf = p.biomarkers.braf === 'Positive'; const rasNeg = isNegative(p.biomarkers.kras);
   const hgbOk = (p.labs.hemoglobin ?? 0) >= 9;
   const labsOk = (p.labs.ast ?? 999) <= 90 && (p.labs.alt ?? 999) <= 90 && (p.labs.creatinine ?? 999) <= 1.5 && (p.labs.platelets ?? 0) >= 75 && hgbOk && (p.labs.wbc ?? 0) >= 2;
   const criteria = [
@@ -212,9 +243,10 @@ function matchBreakwater(p: BasePatient): MatchResult {
     { criterion: 'RAS wild-type (KRAS/NRAS neg)', pass: rasNeg, value: `KRAS: ${p.biomarkers.kras}`, type: 'include' as const },
     { criterion: 'ECOG 0-1 (Hgb >= 9)', pass: hgbOk, value: `Hgb: ${p.labs.hemoglobin ?? 'N/A'} g/dL`, type: 'include' as const },
     { criterion: 'Adequate organ function', pass: labsOk, value: `AST:${p.labs.ast} ALT:${p.labs.alt} Cr:${p.labs.creatinine} Plt:${p.labs.platelets} WBC:${p.labs.wbc}`, type: 'include' as const },
+    { criterion: 'No prior systemic therapy for metastatic disease', pass: null, value: p.priorTreatments.length ? `On record: ${p.priorTreatments.join(', ')} (confirm setting)` : 'None documented (confirm)', type: 'exclude_warn' as const },
     { criterion: 'No prior BRAF inhibitor', pass: null, value: 'Not determinable from FHIR — manual review', type: 'exclude_warn' as const },
   ];
-  return { criteria, ...scoreAndStatus(criteria, !crc || !braf) };
+  return { criteria, ...scoreAndStatus(criteria, !crc || !braf || rasNeg === false) };
 }
 
 function matchKeynote(p: BasePatient): MatchResult {
@@ -234,7 +266,7 @@ function matchKeynote(p: BasePatient): MatchResult {
 }
 
 function matchMonarch(p: BasePatient): MatchResult {
-  const breast = p.cancerType === 'Breast Cancer'; const erPos = p.biomarkers.er === 'Positive'; const her2Neg = p.biomarkers.her2 !== 'Positive';
+  const breast = p.cancerType === 'Breast Cancer'; const erPos = p.biomarkers.er === 'Positive'; const her2Neg = isNegative(p.biomarkers.her2);
   const hgbOk = (p.labs.hemoglobin ?? 0) >= 9;
   const labsOk = (p.labs.ast ?? 999) <= 90 && (p.labs.alt ?? 999) <= 90 && (p.labs.creatinine ?? 999) <= 1.5 && (p.labs.platelets ?? 0) >= 75 && hgbOk && (p.labs.wbc ?? 0) >= 2;
   const criteria = [
@@ -246,39 +278,42 @@ function matchMonarch(p: BasePatient): MatchResult {
     { criterion: 'Adequate organ function', pass: labsOk, value: `AST:${p.labs.ast} ALT:${p.labs.alt} Cr:${p.labs.creatinine} Plt:${p.labs.platelets} WBC:${p.labs.wbc}`, type: 'include' as const },
     { criterion: 'No prior CDK4/6 inhibitor', pass: null, value: 'Not determinable from FHIR — manual review', type: 'exclude_warn' as const },
   ];
-  return { criteria, ...scoreAndStatus(criteria, !breast || !erPos) };
+  return { criteria, ...scoreAndStatus(criteria, !breast || !erPos || her2Neg === false) };
 }
 
 function matchDestinyBreast(p: BasePatient): MatchResult {
-  const breast = p.cancerType === 'Breast Cancer'; const her2Pos = p.biomarkers.her2 === 'Positive';
+  const breast = p.cancerType === 'Breast Cancer'; const hrPos = p.biomarkers.er === 'Positive' || p.biomarkers.pr === 'Positive';
+  // This trial is for HER2-LOW disease. HER2-positive patients do not qualify, and
+  // our records only say positive/negative, so the exact level needs a person.
+  const her2Pos = p.biomarkers.her2 === 'Positive';
   const hgbOk = (p.labs.hemoglobin ?? 0) >= 9;
   const labsOk = (p.labs.ast ?? 999) <= 90 && (p.labs.alt ?? 999) <= 90 && (p.labs.creatinine ?? 999) <= 1.5 && (p.labs.platelets ?? 0) >= 75 && hgbOk && (p.labs.wbc ?? 0) >= 2;
   const criteria = [
     { criterion: 'Age >= 18', pass: p.age >= 18, value: `Age: ${p.age}`, type: 'include' as const },
     { criterion: 'Metastatic breast cancer', pass: breast, value: p.cancerType, type: 'include' as const },
-    { criterion: 'HER2-positive (IHC 3+ or FISH+)', pass: her2Pos, value: `HER2: ${p.biomarkers.her2}`, type: 'include' as const },
+    { criterion: 'HR-positive (ER+ or PR+)', pass: hrPos, value: `ER: ${p.biomarkers.er} PR: ${p.biomarkers.pr}`, type: 'include' as const },
+    { criterion: 'HER2-low or ultralow (IHC 1+, or 2+ with negative ISH)', pass: her2Pos ? false : null, value: `HER2: ${p.biomarkers.her2} (check the IHC score)`, type: 'include' as const },
     { criterion: 'ECOG 0-1 (Hgb >= 9)', pass: hgbOk, value: `Hgb: ${p.labs.hemoglobin ?? 'N/A'} g/dL`, type: 'include' as const },
-    { criterion: '>= 1 prior line of therapy', pass: p.priorTreatments.length > 0, value: p.priorTreatments.join(', ') || 'None documented', type: 'include' as const },
+    { criterion: 'Prior endocrine (hormonal) therapy', pass: p.priorTreatments.includes('Hormonal Therapy'), value: p.priorTreatments.join(', ') || 'None documented', type: 'include' as const },
     { criterion: 'Adequate organ function', pass: labsOk, value: `AST:${p.labs.ast} ALT:${p.labs.alt} Cr:${p.labs.creatinine} Plt:${p.labs.platelets} WBC:${p.labs.wbc}`, type: 'include' as const },
     { criterion: 'No prior T-DXd (trastuzumab deruxtecan)', pass: null, value: 'Not determinable from FHIR — manual review', type: 'exclude_warn' as const },
   ];
-  return { criteria, ...scoreAndStatus(criteria, !breast || !her2Pos) };
+  return { criteria, ...scoreAndStatus(criteria, !breast || !hrPos || her2Pos) };
 }
 
 function matchMasterkey(p: BasePatient): MatchResult {
-  const melanoma = p.cancerType === 'Melanoma'; const braf = p.biomarkers.braf === 'Positive';
+  const melanoma = p.cancerType === 'Melanoma';
   const hgbOk = (p.labs.hemoglobin ?? 0) >= 9;
   const labsOk = (p.labs.ast ?? 999) <= 90 && (p.labs.alt ?? 999) <= 90 && (p.labs.creatinine ?? 999) <= 1.5 && (p.labs.platelets ?? 0) >= 75 && hgbOk && (p.labs.wbc ?? 0) >= 2;
   const criteria = [
     { criterion: 'Age >= 18', pass: p.age >= 18, value: `Age: ${p.age}`, type: 'include' as const },
     { criterion: 'Unresectable or metastatic melanoma', pass: melanoma, value: p.cancerType, type: 'include' as const },
-    { criterion: 'BRAF V600E/K mutation', pass: braf, value: `BRAF: ${p.biomarkers.braf}`, type: 'include' as const },
     { criterion: 'ECOG 0-1 (Hgb >= 9)', pass: hgbOk, value: `Hgb: ${p.labs.hemoglobin ?? 'N/A'} g/dL`, type: 'include' as const },
     { criterion: 'Adequate organ function', pass: labsOk, value: `AST:${p.labs.ast} ALT:${p.labs.alt} Cr:${p.labs.creatinine} Plt:${p.labs.platelets} WBC:${p.labs.wbc}`, type: 'include' as const },
     { criterion: 'No prior anti-PD-1 therapy', pass: null, value: 'Not determinable from FHIR — manual review', type: 'exclude_warn' as const },
     { criterion: 'No prior BRAF/MEK inhibitor', pass: null, value: 'Not determinable from FHIR — manual review', type: 'exclude_warn' as const },
   ];
-  return { criteria, ...scoreAndStatus(criteria, !melanoma || !braf) };
+  return { criteria, ...scoreAndStatus(criteria, !melanoma) };
 }
 
 function matchZenith(p: BasePatient): MatchResult {
@@ -288,7 +323,7 @@ function matchZenith(p: BasePatient): MatchResult {
   const criteria = [
     { criterion: 'Age >= 18', pass: p.age >= 18, value: `Age: ${p.age}`, type: 'include' as const },
     { criterion: 'Metastatic NSCLC', pass: nsclc, value: p.cancerType, type: 'include' as const },
-    { criterion: 'EGFR exon 20 insertion mutation', pass: egfr, value: `EGFR: ${p.biomarkers.egfr} (exon 20 subtype — manual confirm)`, type: 'include' as const },
+    { criterion: 'EGFR exon 20 insertion mutation', pass: egfr ? null : false, value: `EGFR: ${p.biomarkers.egfr} (record does not show whether it is exon 20)`, type: 'include' as const },
     { criterion: 'ECOG 0-1 (Hgb >= 9)', pass: hgbOk, value: `Hgb: ${p.labs.hemoglobin ?? 'N/A'} g/dL`, type: 'include' as const },
     { criterion: '>= 1 prior platinum-based therapy', pass: p.priorTreatments.includes('Chemotherapy') || p.priorTreatments.includes('Targeted Therapy'), value: p.priorTreatments.join(', ') || 'None', type: 'include' as const },
     { criterion: 'Adequate organ function', pass: labsOk, value: `AST:${p.labs.ast} ALT:${p.labs.alt} Cr:${p.labs.creatinine} Plt:${p.labs.platelets} WBC:${p.labs.wbc}`, type: 'include' as const },
@@ -297,32 +332,15 @@ function matchZenith(p: BasePatient): MatchResult {
   return { criteria, ...scoreAndStatus(criteria, !nsclc || !egfr) };
 }
 
-function matchProdige(p: BasePatient): MatchResult {
-  const pdac = p.cancerType === 'Pancreatic Cancer';
-  const hgbOk = (p.labs.hemoglobin ?? 0) >= 9;
-  const labsOk = (p.labs.ast ?? 999) <= 90 && (p.labs.alt ?? 999) <= 90 && (p.labs.creatinine ?? 999) <= 1.5 && (p.labs.platelets ?? 0) >= 75 && hgbOk && (p.labs.wbc ?? 0) >= 2;
-  const priorChemo = p.priorTreatments.includes('Chemotherapy');
-  const criteria = [
-    { criterion: 'Age >= 18', pass: p.age >= 18, value: `Age: ${p.age}`, type: 'include' as const },
-    { criterion: 'Metastatic pancreatic adenocarcinoma', pass: pdac, value: p.cancerType, type: 'include' as const },
-    { criterion: 'Prior gemcitabine-based chemotherapy', pass: priorChemo, value: `Chemo: ${priorChemo ? 'Yes' : 'No'}`, type: 'include' as const },
-    { criterion: 'ECOG 0-1 (Hgb >= 9)', pass: hgbOk, value: `Hgb: ${p.labs.hemoglobin ?? 'N/A'} g/dL`, type: 'include' as const },
-    { criterion: 'Adequate organ function', pass: labsOk, value: `AST:${p.labs.ast} ALT:${p.labs.alt} Cr:${p.labs.creatinine} Plt:${p.labs.platelets} WBC:${p.labs.wbc}`, type: 'include' as const },
-    { criterion: 'No active biliary obstruction', pass: null, value: 'Not determinable from FHIR — manual review', type: 'exclude_warn' as const },
-  ];
-  return { criteria, ...scoreAndStatus(criteria, !pdac) };
-}
-
 const TRIAL_MATCHERS: Record<string, (p: BasePatient) => MatchResult> = {
   NCT06983743: matchEras,
-  NCT04093167: matchMariposa,
-  NCT04657003: matchBreakwater,
+  NCT04988295: matchMariposa,
+  NCT04607421: matchBreakwater,
   NCT02628067: matchKeynote,
-  NCT02422615: matchMonarch,
+  NCT02246621: matchMonarch,
   NCT04494425: matchDestinyBreast,
   NCT02263508: matchMasterkey,
   NCT03318939: matchZenith,
-  NCT03539536: matchProdige,
 };
 
 // ─── Dynamic trial evaluator (for Firestore trials) ───────────────────────────
@@ -387,8 +405,7 @@ function evaluateFirestoreTrial(base: BasePatient, rules: any[]): MatchResult {
     ? Math.round((passes / includeRules.length) * 1000) / 10
     : 0;
 
-  const status = score >= 83 ? 'LIKELY_ELIGIBLE' : score >= 50 ? 'REVIEW_REQUIRED' : 'EXCLUDED';
-  return { score, status, criteria };
+  return { score, status: statusFor(score, includeRules.map(c => c.pass)), criteria };
 }
 
 // ─── Main Export ──────────────────────────────────────────────────────────────

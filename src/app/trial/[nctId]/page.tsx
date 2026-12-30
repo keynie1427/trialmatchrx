@@ -1,5 +1,6 @@
 'use client';
 
+import { mapPhases, extractBiomarkers, extractStages } from '@/lib/trialParsing';
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -75,7 +76,7 @@ async function fetchTrialFromCTG(nctId: string): Promise<Trial | null> {
       status: mapStatus(status.overallStatus) as any,
       statusVerifiedDate: status.statusVerifiedDate,
       lastUpdateDate: status.lastUpdateSubmitDate || new Date().toISOString(),
-      phase: mapPhase(design.phases?.[0]),
+      phase: mapPhases(design.phases),
       studyType: design.studyType === 'OBSERVATIONAL' ? 'Observational' : 'Interventional',
       conditions: conditions.conditions || [],
       conditionsNormalized: normalizeConditions(conditions.conditions || []),
@@ -152,20 +153,6 @@ function mapStatus(status: string): string {
   return map[status] || status || 'Unknown';
 }
 
-function mapPhase(phase?: string): TrialPhase {
-  if (!phase) return 'Not Applicable';
-  const map: Record<string, TrialPhase> = {
-    EARLY_PHASE1: 'Early Phase 1',
-    PHASE1: 'Phase 1',
-    PHASE1_PHASE2: 'Phase 1/Phase 2',
-    PHASE2: 'Phase 2',
-    PHASE2_PHASE3: 'Phase 2/Phase 3',
-    PHASE3: 'Phase 3',
-    PHASE4: 'Phase 4',
-  };
-  return map[phase] || 'Not Applicable';
-}
-
 function mapInterventionType(type: string): 'Drug' | 'Biological' | 'Procedure' | 'Radiation' | 'Device' | 'Combination' | 'Other' {
   const map: Record<string, 'Drug' | 'Biological' | 'Procedure' | 'Radiation' | 'Device' | 'Combination' | 'Other'> = {
     DRUG: 'Drug',
@@ -182,27 +169,6 @@ function parseAge(ageStr?: string): number | undefined {
   if (!ageStr) return undefined;
   const match = ageStr.match(/(\d+)/);
   return match ? parseInt(match[1], 10) : undefined;
-}
-
-function extractBiomarkers(text: string): string[] {
-  const found = new Set<string>();
-  const patterns = ['EGFR', 'ALK', 'ROS1', 'KRAS', 'BRAF', 'HER2', 'PD-L1', 'BRCA1', 'BRCA2', 'MSI-H', 'NTRK', 'RET', 'MET', 'PIK3CA'];
-  const upper = text.toUpperCase();
-  patterns.forEach(p => { if (upper.includes(p)) found.add(p); });
-  return Array.from(found);
-}
-
-function extractStages(text: string, conditions: string[]): string[] {
-  const stages = new Set<string>();
-  const combined = `${text} ${conditions.join(' ')}`.toLowerCase();
-  if (combined.includes('stage i') || combined.includes('stage 1')) stages.add('Stage I');
-  if (combined.includes('stage ii') || combined.includes('stage 2')) stages.add('Stage II');
-  if (combined.includes('stage iii') || combined.includes('stage 3')) stages.add('Stage III');
-  if (combined.includes('stage iv') || combined.includes('stage 4')) stages.add('Stage IV');
-  if (combined.includes('metastatic')) stages.add('Metastatic');
-  if (combined.includes('locally advanced')) stages.add('Locally Advanced');
-  if (combined.includes('recurrent')) stages.add('Recurrent');
-  return Array.from(stages);
 }
 
 function extractEcog(text: string): number | undefined {

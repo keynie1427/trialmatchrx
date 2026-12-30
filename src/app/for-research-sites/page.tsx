@@ -26,7 +26,7 @@ const BENEFITS = [
   {
     icon: FlaskConical,
     title: 'Trial Matcher for your team',
-    text: 'Our quantum-classical Trial Matcher screens your own patient list against your trials, with IRB-ready screening logs and sponsor-safe de-identified reports.',
+    text: 'Our quantum-classical Trial Matcher is in demo with synthetic patients. It shows how a site could check a patient list against its trials and export a screening log.',
   },
 ];
 

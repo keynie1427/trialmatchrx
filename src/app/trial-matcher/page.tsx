@@ -108,7 +108,7 @@ function QuantumMatchPanel({
 
     const profile = {
       cancerType: patient.cancerType,
-      stage: patient.stage ?? 'Stage IV',
+      stage: 'Stage IV',
       biomarkers: positiveMarkers,
       priorTreatments: patient.priorTreatments.map((t) => ({
         treatment: t,
@@ -116,14 +116,14 @@ function QuantumMatchPanel({
         current: false,
       })),
       treatmentNaive: patient.priorTreatments.length === 0,
-      ecogStatus: patient.ecog ?? 1,
+      ecogStatus: 1,
       preferredPhases: ['Phase 2', 'Phase 2/Phase 3', 'Phase 3'],
     };
 
     try {
       const res = await fetch('/api/ai/quantum-match', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await auth.currentUser?.getIdToken()}` },
         body: JSON.stringify({ profile, useFirestore: true, limit: 15 }),
       });
 
@@ -818,7 +818,8 @@ export default function TrialMatcherPage() {
     setDataSource('loading');
     setDataError(null);
     try {
-      const res = await fetch('/api/trial-matcher/patients');
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch('/api/trial-matcher/patients', { headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok) throw new Error(`API error ${res.status}`);
       const data = await res.json();
       if (data.patients && data.patients.length > 0) {
@@ -865,7 +866,7 @@ export default function TrialMatcherPage() {
 
   useEffect(() => { if (accessUser) fetchNotifications(); }, [accessUser, fetchNotifications]);
 
-  const cancerTypes = useMemo(() => [...new Set(patients.map((p) => p.cancerType))].sort(), [patients]);
+  const cancerTypes = useMemo(() => Array.from(new Set(patients.map((p) => p.cancerType))).sort(), [patients]);
 
   const trialStats = useMemo(() =>
     Object.fromEntries(
@@ -930,7 +931,7 @@ export default function TrialMatcherPage() {
                 <FlaskConical className="w-5 h-5 text-primary-600" /> Trial Matcher
               </h1>
               <p className="text-xs text-surface-500 dark:text-surface-400 mt-0.5">
-                EMR-driven · {dataSource === 'loading' ? 'Loading patients…' : `${patients.length} patients`} · {dataSource === 'fhir' ? 'Synthea FHIR R4' : 'Synthetic POC data'}
+                <span className="font-semibold text-amber-600 dark:text-amber-400">Demo data</span> · {dataSource === 'loading' ? 'Loading…' : `${patients.length} synthetic patients`} · no real patient records
               </p>
             </div>
             <div className="flex items-center gap-3">
@@ -1021,7 +1022,7 @@ export default function TrialMatcherPage() {
         <div className="flex flex-1 overflow-hidden md:overflow-hidden max-w-screen-2xl mx-auto w-full relative">
           <aside className={`flex-shrink-0 bg-white dark:bg-surface-900 border-r border-surface-200 dark:border-surface-700 flex flex-col w-full md:w-56 ${mobilePanel === 'trials' ? 'flex' : 'hidden'} md:flex`}>
             <div className="p-3 border-b border-surface-100 dark:border-surface-800">
-              <p className="text-[9px] font-bold text-surface-400 uppercase tracking-wider mb-2">Active Trials</p>
+              <p className="text-[9px] font-bold text-surface-400 uppercase tracking-wider mb-2">Trials</p>
               <div className="space-y-1">
                 {Object.values(allTrials).map((t) => (
                   <TrialSidebarBtn key={t.nctId} trial={t} active={activeTrial === t.nctId}
@@ -1060,7 +1061,7 @@ export default function TrialMatcherPage() {
                     <span className="text-xs px-2.5 py-1 rounded-full bg-surface-100 dark:bg-surface-800 text-surface-600 dark:text-surface-400 font-medium">{t.phase}</span>
                     <span className="text-xs text-surface-500 dark:text-surface-400">{t.indication}</span>
                     <span className="ml-auto text-xs text-surface-400">{t.sponsor}</span>
-                    <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-300">{t.status}</span>
+                    <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${t.status === 'Recruiting' ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-300' : 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300'}`}>{t.status === 'Active' ? 'Closed to enrollment' : t.status === 'Recruiting' ? 'Recruiting' : `${t.status}: closed to enrollment`}</span>
                   </>
                 );
               })()}
