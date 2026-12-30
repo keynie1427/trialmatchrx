@@ -1,6 +1,6 @@
 'use client';
 
-import { mapPhases, extractBiomarkers, extractStages } from '@/lib/trialParsing';
+import { mapPhases, extractBiomarkers, extractStages, extractEcogMax, parseAgeYears, formatMinAge } from '@/lib/trialParsing';
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -93,11 +93,11 @@ async function fetchTrialFromCTG(nctId: string): Promise<Trial | null> {
       treatmentNaive: eligibilityText.toLowerCase().includes('treatment-naïve') || eligibilityText.toLowerCase().includes('no prior'),
       eligibilityCriteria: eligibilityText,
       eligibilityParsed: {
-        minAge: parseAge(eligibility.minimumAge),
-        maxAge: parseAge(eligibility.maximumAge),
+        minAge: parseAgeYears(eligibility.minimumAge),
+        maxAge: parseAgeYears(eligibility.maximumAge),
         sex: eligibility.sex === 'MALE' ? 'Male' : eligibility.sex === 'FEMALE' ? 'Female' : 'All',
         healthyVolunteers: eligibility.healthyVolunteers === 'Yes',
-        ecogMax: extractEcog(eligibilityText),
+        ecogMax: extractEcogMax(eligibilityText),
         inclusionCriteria,
         exclusionCriteria,
         keyInclusions: inclusionCriteria.slice(0, 5),
@@ -163,17 +163,6 @@ function mapInterventionType(type: string): 'Drug' | 'Biological' | 'Procedure' 
     COMBINATION_PRODUCT: 'Combination',
   };
   return map[type] || 'Other';
-}
-
-function parseAge(ageStr?: string): number | undefined {
-  if (!ageStr) return undefined;
-  const match = ageStr.match(/(\d+)/);
-  return match ? parseInt(match[1], 10) : undefined;
-}
-
-function extractEcog(text: string): number | undefined {
-  const match = text.match(/ECOG[^0-9]*([0-2])/i);
-  return match ? parseInt(match[1], 10) : undefined;
 }
 
 function normalizeConditions(conditions: string[]): string[] {
@@ -585,7 +574,7 @@ export default function TrialDetailPage() {
                     <div className="grid grid-cols-3 gap-4">
                       <div className="text-center p-3 rounded-xl bg-surface-50 dark:bg-surface-800">
                         <div className="font-semibold text-lg">
-                          {trial.eligibilityParsed.minAge || 18}+
+                          {formatMinAge(trial.eligibilityParsed.minAge)}
                         </div>
                         <div className="text-xs text-surface-500">Min Age</div>
                       </div>
@@ -597,7 +586,7 @@ export default function TrialDetailPage() {
                       </div>
                       <div className="text-center p-3 rounded-xl bg-surface-50 dark:bg-surface-800">
                         <div className="font-semibold text-lg">
-                          0-{trial.eligibilityParsed.ecogMax || 2}
+                          {trial.eligibilityParsed.ecogMax === undefined ? 'See below' : trial.eligibilityParsed.ecogMax === 0 ? '0' : `0-${trial.eligibilityParsed.ecogMax}`}
                         </div>
                         <div className="text-xs text-surface-500">ECOG</div>
                       </div>

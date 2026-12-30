@@ -77,3 +77,44 @@ export function buildPhaseFilter(phases?: TrialPhase[]): string | null {
   const parts = (phases ?? []).map((p) => PHASE_CODES[p]).filter(Boolean);
   return parts.length ? `(${parts.join(' OR ')})` : null;
 }
+
+/** Registry ages come as "18 Years", "6 Months", "30 Days". Returned in years (6 months = 0.5). */
+export function parseAgeYears(age?: string | null): number | undefined {
+  const m = (age || '').match(/(\d+(?:\.\d+)?)\s*(year|month|week|day|hour|minute)?/i);
+  if (!m) return undefined;
+  const perYear: Record<string, number> = { year: 1, month: 12, week: 52, day: 365, hour: 8760, minute: 525600 };
+  return parseFloat(m[1]) / perYear[(m[2] || 'year').toLowerCase()];
+}
+
+/** "18+", "6 mo+", or "Any" when the trial lists no minimum. */
+export function formatMinAge(years?: number): string {
+  if (!years) return 'Any';
+  if (Number.isInteger(years)) return `${years}+`;
+  return years < 1 / 12 ? '<1 mo+' : `${Math.round(years * 12)} mo+`;
+}
+
+/**
+ * Highest ECOG score a trial accepts, or undefined when the text is missing,
+ * unclear, or gives different limits for different groups. Never guesses.
+ */
+export function extractEcogMax(text?: string | null): number | undefined {
+  const inclusion = (text || '').replace(/\\([<>=~*\[\]-])/g, '$1').split(/exclusion criteria/i)[0];
+  const limits = new Set<number>();
+  const mention = /\b(?:ECOG|Eastern Cooperative Oncology Group)\b([^\n]{0,140})/gi;
+  for (const [, after] of Array.from(inclusion.matchAll(mention))) {
+    const m = after.match(
+      /^([^0-9]{0,90}?)(?<![\d.])([0-4])(?![\d.]\d|\d)((?:\s*(?:-|–|—|,|\/|to|or|and|through)+\s*(?:or|and)?\s*[0-4](?!\d|\s*(?:weeks?|days?|months?|years?)))*)(\s*(?:or|and)\s+(?:less|lower|below|better|under|greater|more|higher|above|worse))?/i
+    );
+    if (!m) continue;
+    const [, before, first, rest, tail = ''] = m;
+    if (/[>≥]|greater|more than|at least|higher/i.test(before) || /greater|more|higher|above|worse/i.test(tail)) return undefined;
+    const nums = [first, ...(rest.match(/[0-4]/g) || [])].map(Number);
+    const strictLess = /(?:<|less than|below)\s*$/i.test(before);
+    const upTo = strictLess || /(?:≤|<=|=<|⩽|less than or equal to|no more than|not more than|up to|maximum(?: of)?|at most)\s*$/i.test(before) || Boolean(tail);
+    const max = Math.max(...nums);
+    // A lone "ECOG 1" does not say whether 0 is also accepted
+    if (nums.length === 1 && !upTo && max !== 0) return undefined;
+    limits.add(strictLess && !/equal/i.test(before) ? max - 1 : max);
+  }
+  return limits.size === 1 ? Array.from(limits)[0] : undefined;
+}
