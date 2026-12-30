@@ -52,6 +52,8 @@ surface: {
 900: '#1c1917',
 950: '#0c0a09',
 },
+// Outline for fields and choices: 3.7:1 on white
+field: '#89827b',
 // Semantic
 success: '#10b981',
 warning: '#f59e0b',

@@ -49,7 +49,7 @@ const en = {
   'hero.title1': 'Find Clinical Trials',
   'hero.title2': 'Designed for You',
   'hero.subtitle':
-    'Precision matching for cancer trials — personalized by cancer type, stage, biomarkers, treatment history, and how far you can travel. Let AI help you find the right trial.',
+    'Search recruiting cancer trials by cancer type, stage, biomarkers and distance. See what each one asks for in plain language.',
   'hero.cta': 'Search Trials Now',
   'hero.learn': 'Learn How It Works',
   'hero.privacy': 'Privacy-first',
@@ -122,6 +122,7 @@ const en = {
   'form.female': 'Female',
   'form.male': 'Male',
   'form.biomarkers': 'Biomarkers',
+  'form.addBiomarkers': 'Add biomarkers (optional)',
   'form.zip': 'ZIP Code',
   'form.zipPlaceholder': 'e.g. 71101',
   'form.distance': 'Travel Distance',
@@ -163,7 +164,7 @@ const es: Partial<Record<Key, string>> = {
   'hero.title1': 'Encuentre ensayos clínicos',
   'hero.title2': 'hechos para usted',
   'hero.subtitle':
-    'Búsqueda precisa de ensayos de cáncer — personalizada según el tipo de cáncer, la etapa, los biomarcadores, los tratamientos previos y la distancia que puede viajar.',
+    'Busque ensayos de cáncer que están reclutando por tipo de cáncer, etapa, biomarcadores y distancia. Vea qué pide cada uno en lenguaje sencillo.',
   'hero.cta': 'Buscar ensayos ahora',
   'hero.learn': 'Cómo funciona',
   'hero.privacy': 'Privacidad primero',
@@ -230,6 +231,7 @@ const es: Partial<Record<Key, string>> = {
   'form.female': 'Femenino',
   'form.male': 'Masculino',
   'form.biomarkers': 'Biomarcadores',
+  'form.addBiomarkers': 'Agregar biomarcadores (opcional)',
   'form.zip': 'Código postal',
   'form.zipPlaceholder': 'ej. 71101',
   'form.distance': 'Distancia de viaje',

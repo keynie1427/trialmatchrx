@@ -35,6 +35,7 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [aiQuery, setAiQuery] = useState('');
   const [useAI, setUseAI] = useState(false);
+  const [showBiomarkers, setShowBiomarkers] = useState<boolean | null>(null);
 
   // Form state
   const [cancerType, setCancerType] = useState(criteria.cancerType || '');
@@ -168,15 +169,18 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
     analytics_events.trackEvent('filters_cleared', {});
   };
 
+  // Folded on the home page until asked for, or when some are already picked
+  const biomarkersOpen = showBiomarkers ?? selectedBiomarkers.length > 0;
+
   const hasFilters = cancerType || stage || selectedBiomarkers.length > 0 ||
                      selectedPhases.length > 0 || priorTreatment || age || sex || zip;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form onSubmit={handleSubmit} className={compact ? 'space-y-4' : 'space-y-6'}>
       {/* Who is this search for? */}
       <div>
         <p className="flex items-center gap-2 text-sm font-medium mb-2">
-          <HeartHandshake className="w-4 h-4 text-primary-500" />
+          <HeartHandshake className="w-4 h-4 text-primary-700 dark:text-primary-400" />
           {t('form.who')}
         </p>
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('form.who')}>
@@ -188,9 +192,7 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
               aria-checked={audience === a}
               onClick={() => { setAudience(a); analytics_events.audienceSelected({ audience: a }); }}
               className={`px-3 py-2 rounded-xl text-sm font-medium transition-all ${
-                audience === a
-                  ? 'bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 ring-2 ring-primary-500'
-                  : 'bg-surface-100 dark:bg-surface-800 hover:bg-surface-200 dark:hover:bg-surface-700'
+                audience === a ? 'choice-on' : 'choice'
               }`}
             >
               {a === 'self' ? t('form.who.self') : t('form.who.caregiver')}
@@ -211,7 +213,7 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
           className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all ${
             useAI
               ? 'bg-gradient-to-r from-primary-500 to-secondary-500 text-white shadow-lg'
-              : 'bg-surface-100 dark:bg-surface-800 hover:bg-surface-200 dark:hover:bg-surface-700'
+              : 'choice'
           }`}
         >
           <Sparkles className={`w-4 h-4 ${useAI ? 'animate-pulse' : ''}`} />
@@ -241,7 +243,7 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
             transition={{ duration: 0.2 }}
           >
             <div className="relative">
-              <Sparkles className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-primary-500" />
+              <Sparkles className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-primary-700 dark:text-primary-400" />
               <input
                 type="text"
                 value={aiQuery}
@@ -279,13 +281,14 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
             className="space-y-4"
           >
             {/* Main Fields */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className={`grid grid-cols-1 gap-4 ${compact ? 'sm:grid-cols-2' : ''}`}>
               {/* Cancer Type */}
-              <div>
-                <label className="block text-sm font-medium mb-2">
+              <div className={compact ? 'sm:col-span-2' : ''}>
+                <label htmlFor="search-cancerType" className="block text-sm font-medium mb-2">
                   {isCaregiver ? t('form.cancerType.their') : t('form.cancerType')}
                 </label>
                 <select
+                  id="search-cancerType"
                   value={cancerType}
                   onChange={(e) => setCancerType(e.target.value)}
                   className="select"
@@ -299,10 +302,11 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
 
               {/* Stage */}
               <div>
-                <label className="block text-sm font-medium mb-2">
+                <label htmlFor="search-stage" className="block text-sm font-medium mb-2">
                   {t('form.stage')}
                 </label>
                 <select
+                  id="search-stage"
                   value={stage}
                   onChange={(e) => setStage(e.target.value as CancerStage | '')}
                   className="select"
@@ -316,10 +320,11 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
 
               {/* Prior Treatment */}
               <div>
-                <label className="block text-sm font-medium mb-2">
+                <label htmlFor="search-priorTreatment" className="block text-sm font-medium mb-2">
                   {t('form.prior')}
                 </label>
                 <select
+                  id="search-priorTreatment"
                   value={priorTreatment}
                   onChange={(e) => setPriorTreatment(e.target.value)}
                   className="select"
@@ -336,7 +341,7 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label htmlFor="search-age" className="flex items-center gap-2 text-sm font-medium mb-2">
-                  <User className="w-4 h-4 text-primary-500" />
+                  <User className="w-4 h-4 text-primary-700 dark:text-primary-400" />
                   {isCaregiver ? t('form.age.their') : t('form.age')}
                 </label>
                 <input
@@ -377,10 +382,10 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
             )}
 
             {/* Location — always visible (was hidden under Advanced) */}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-[2fr_3fr] gap-4">
               <div>
                 <label htmlFor="search-zip" className="flex items-center gap-2 text-sm font-medium mb-2">
-                  <MapPin className="w-4 h-4 text-primary-500" />
+                  <MapPin className="w-4 h-4 text-primary-700 dark:text-primary-400" />
                   {t('form.zip')}
                 </label>
                 <input
@@ -418,20 +423,32 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
 
             {/* Biomarkers */}
             <div>
-              <label className="flex items-center gap-2 text-sm font-medium mb-3">
-                <Dna className="w-4 h-4 text-primary-500" />
+              {compact ? (
+                <button
+                  type="button"
+                  onClick={() => setShowBiomarkers(!biomarkersOpen)}
+                  aria-expanded={biomarkersOpen}
+                  className="flex items-center gap-2 text-sm font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4"
+                >
+                  <Dna className="w-4 h-4" />
+                  {t('form.addBiomarkers')}
+                  {biomarkersOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </button>
+              ) : (
+              <p className="flex items-center gap-2 text-sm font-medium mb-3">
+                <Dna className="w-4 h-4 text-primary-700 dark:text-primary-400" />
                 {t('form.biomarkers')}
-              </label>
-              <div className="flex flex-wrap gap-2">
+              </p>
+              )}
+              {(!compact || biomarkersOpen) && (
+              <div className={`flex flex-wrap gap-2 ${compact ? 'mt-3' : ''}`}>
                 {BIOMARKERS.slice(0, compact ? 12 : 20).map((biomarker) => (
                   <button
                     key={biomarker}
                     type="button"
                     onClick={() => toggleBiomarker(biomarker)}
                     className={`px-3 py-1.5 rounded-full text-sm font-medium transition-all ${
-                      selectedBiomarkers.includes(biomarker)
-                        ? 'bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 ring-2 ring-primary-500'
-                        : 'bg-surface-100 dark:bg-surface-800 hover:bg-surface-200 dark:hover:bg-surface-700'
+                      selectedBiomarkers.includes(biomarker) ? 'choice-on' : 'choice'
                     }`}
                   >
                     {biomarker}
@@ -447,6 +464,7 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
                   </button>
                 )}
               </div>
+              )}
             </div>
 
             {/* Advanced Options Toggle */}
@@ -483,7 +501,7 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
                   {/* Trial Phases */}
                   <div>
                     <label className="flex items-center gap-2 text-sm font-medium mb-3">
-                      <Clock className="w-4 h-4 text-primary-500" />
+                      <Clock className="w-4 h-4 text-primary-700 dark:text-primary-400" />
                       {t('form.phase')}
                     </label>
                     <div className="flex flex-wrap gap-2">
@@ -493,9 +511,7 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
                           type="button"
                           onClick={() => togglePhase(phase)}
                           className={`px-3 py-1.5 rounded-full text-sm font-medium transition-all ${
-                            selectedPhases.includes(phase)
-                              ? 'bg-secondary-100 dark:bg-secondary-900/40 text-secondary-700 dark:text-secondary-300 ring-2 ring-secondary-500'
-                              : 'bg-surface-100 dark:bg-surface-800 hover:bg-surface-200 dark:hover:bg-surface-700'
+                            selectedPhases.includes(phase) ? 'choice-on' : 'choice'
                           }`}
                         >
                           {phase}
@@ -515,9 +531,7 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
                             type="button"
                             onClick={() => toggleBiomarker(biomarker)}
                             className={`px-3 py-1.5 rounded-full text-sm font-medium transition-all ${
-                              selectedBiomarkers.includes(biomarker)
-                                ? 'bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 ring-2 ring-primary-500'
-                                : 'bg-white dark:bg-surface-800 hover:bg-surface-100 dark:hover:bg-surface-700'
+                              selectedBiomarkers.includes(biomarker) ? 'choice-on' : 'choice'
                             }`}
                           >
                             {biomarker}
@@ -537,7 +551,7 @@ export default function SearchForm({ onSearch, compact = false }: SearchFormProp
       <button
         type="submit"
         disabled={isLoading || (!useAI && (!ageValid || !zipValid))}
-        className="btn-primary w-full py-4 text-lg"
+        className={`btn-primary w-full text-lg ${compact ? 'py-3' : 'py-4'}`}
       >
         {isLoading ? (
           <span className="flex items-center gap-2">
